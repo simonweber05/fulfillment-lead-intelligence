@@ -77,6 +77,7 @@ class WebsiteCrawlerService:
             allowed = await self._robots.is_allowed(target_url)
             if not allowed:
                 completed_at = datetime.now(timezone.utc)
+                self._repo.mark_robots_blocked(domain_id=domain.id)
                 finalized = self._repo.finalize_crawl_run(
                     run=run,
                     status="blocked_robots",

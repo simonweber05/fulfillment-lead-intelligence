@@ -114,6 +114,7 @@ class CrawlerRepository:
                 .values(
                     is_reachable=False,
                     lifecycle_status=next_status,
+                    analysis_status="failed",
                 )
             )
             return
@@ -179,6 +180,13 @@ class CrawlerRepository:
                 )
             )
             self._db.execute(stmt)
+
+    def mark_robots_blocked(self, *, domain_id: int) -> None:
+        self._db.execute(
+            update(Domain)
+            .where(Domain.id == domain_id)
+            .values(analysis_status="failed")
+        )
 
     def finalize_crawl_run(
         self,

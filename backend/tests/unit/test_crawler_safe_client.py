@@ -6,7 +6,7 @@ import pytest
 from app.crawler.link_extractor import parse_html_document
 from app.crawler.robots import RobotsPolicyChecker
 from app.crawler.safe_client import FetchError, ResponseTooLargeError, SafeHttpClient
-from app.crawler.ssrf import BlockedTargetError, validate_outbound_url
+from app.crawler.ssrf import BlockedTargetError, DnsResolutionError, validate_outbound_url
 
 
 @pytest.mark.parametrize(
@@ -132,3 +132,22 @@ def test_html_extractor_finds_imprint_shipping_contact_and_filters_external_link
     assert by_cat["shipping"] == "https://www.pfalz-kerzen.de/versand-und-lieferung"
     assert by_cat["contact"] == "https://www.pfalz-kerzen.de/kontakt"
     assert all("instagram.com" not in link.url for link in parsed.links)
+
+
+def test_safe_client_distinguishes_dns_error_from_ssrf_block() -> None:
+    def failing_dns(host: str) -> list[str]:
+        raise DnsResolutionError(f"NXDOMAIN: {host}")
+
+    client = SafeHttpClient(
+        ip_resolver=failing_dns,
+        transport=httpx.MockTransport(lambda _req: httpx.Response(200)),
+    )
+
+    with pytest.raises(FetchError) as exc_info:
+        asyncio.run(client.get_text("https://does-not-exist-xyz.de/"))
+
+    assert exc_info.value.code == "dns_error"
+
+    checker = RobotsPolicyChecker(client)
+    # DNS-Fehler bei robots.txt wird nicht als robots_disallowed fehlklassifiziert
+    assert asyncio.run(checker.is_allowed("https://does-not-exist-xyz.de/")) is True

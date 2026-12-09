@@ -4,7 +4,13 @@ from urllib.parse import urljoin
 import httpx
 from pydantic import BaseModel
 
-from app.crawler.ssrf import BlockedTargetError, IpResolver, default_dns_resolver, validate_outbound_url
+from app.crawler.ssrf import (
+    BlockedTargetError,
+    DnsResolutionError,
+    IpResolver,
+    default_dns_resolver,
+    validate_outbound_url,
+)
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (compatible; FulfillmentLeadIntelligenceBot/0.1; "
@@ -104,6 +110,8 @@ class SafeHttpClient:
                     validate_outbound_url(current_url, ip_resolver=self._ip_resolver)
                 except BlockedTargetError as exc:
                     raise FetchError("ssrf_blocked", str(exc)) from exc
+                except DnsResolutionError as exc:
+                    raise FetchError("dns_error", str(exc)) from exc
 
                 try:
                     async with client.stream("GET", current_url) as response:

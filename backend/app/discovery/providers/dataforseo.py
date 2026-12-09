@@ -1,7 +1,10 @@
 import asyncio
+from collections.abc import Iterator
 from decimal import Decimal, InvalidOperation
 import json
+import re
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 
@@ -16,12 +19,85 @@ from app.discovery.base import (
     DiscoverySearchResponse,
     DiscoveryUpstreamError,
 )
+from app.domain_registry.normalizer import normalize_url
 
 COUNTRY_TO_LOCATION_NAME: dict[str, str] = {
     "DE": "Germany",
     "AT": "Austria",
     "CH": "Switzerland",
 }
+
+COUNTRY_TO_SE_DOMAIN: dict[str, str] = {
+    "DE": "google.de",
+    "AT": "google.at",
+    "CH": "google.ch",
+}
+
+RETRYABLE_TASK_STATUS_CODES: frozenset[int] = frozenset({40101, 40102})
+
+EXCLUDED_DISCOVERY_DOMAINS: frozenset[str] = frozenset(
+    {
+        # Suchmaschinen
+        "google.com",
+        "google.de",
+        "google.at",
+        "google.ch",
+        "bing.com",
+        "yahoo.com",
+        "duckduckgo.com",
+        # Social / Video / Nachschlagewerke
+        "youtube.com",
+        "youtu.be",
+        "facebook.com",
+        "instagram.com",
+        "tiktok.com",
+        "linkedin.com",
+        "pinterest.com",
+        "pinterest.de",
+        "twitter.com",
+        "x.com",
+        "reddit.com",
+        "wikipedia.org",
+        # Mega-Marktplätze, Vergleichs- & Bewertungsportale (keine 3PL-Leads)
+        "amazon.de",
+        "amazon.com",
+        "amazon.at",
+        "ebay.de",
+        "ebay.com",
+        "ebay.at",
+        "aliexpress.com",
+        "temu.com",
+        "shein.com",
+        "etsy.com",
+        "otto.de",
+        "kaufland.de",
+        "zalando.de",
+        "idealo.de",
+        "geizhals.de",
+        "billiger.de",
+        "check24.de",
+        "testberichte.de",
+        "trustpilot.com",
+        "kleinanzeigen.de",
+        "willhaben.at",
+        "ricardo.ch",
+        "galaxus.de",
+        "galaxus.ch",
+        "digitec.ch",
+        "mediamarkt.de",
+        "saturn.de",
+        "lidl.de",
+        "aldi-onlineshop.de",
+        "rossmann.de",
+        "dm.de",
+        "mydealz.de",
+    }
+)
+
+DOMAIN_LIKE_PATTERN = re.compile(
+    r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$",
+    re.IGNORECASE,
+)
 
 
 class DataForSEOAdapter(DiscoveryProvider):
@@ -38,7 +114,7 @@ class DataForSEOAdapter(DiscoveryProvider):
         login: str | None,
         password: str | None,
         base_url: str = "https://api.dataforseo.com",
-        timeout_seconds: float = 15.0,
+        timeout_seconds: float = 60.0,
         max_retries: int = 2,
         backoff_base_seconds: float = 0.5,
         client: httpx.AsyncClient | None = None,
@@ -65,14 +141,20 @@ class DataForSEOAdapter(DiscoveryProvider):
         return self._login, self._password
 
     def _build_payload(self, request: DiscoveryRequest) -> list[dict[str, Any]]:
+        country = request.country_code.upper()
         location_name = (
             request.parameters.get("location_name")
-            or COUNTRY_TO_LOCATION_NAME.get(request.country_code.upper(), "Germany")
+            or COUNTRY_TO_LOCATION_NAME.get(country, "Germany")
+        )
+        se_domain = (
+            request.parameters.get("se_domain")
+            or COUNTRY_TO_SE_DOMAIN.get(country, "google.de")
         )
         task_payload: dict[str, Any] = {
             "keyword": request.query,
             "location_name": location_name,
             "language_code": request.language_code.lower(),
+            "se_domain": se_domain,
             "depth": request.depth,
         }
         if "device" in request.parameters:
@@ -175,6 +257,83 @@ class DataForSEOAdapter(DiscoveryProvider):
         except InvalidOperation:
             return Decimal("0.000000")
 
+    @staticmethod
+    def _is_google_wrapper_url(url: str) -> bool:
+        parsed = urlparse(url.strip())
+        host = (parsed.hostname or "").lower()
+        return host == "google.com" or host.endswith(".google.com") or bool(
+            re.match(r"^(?:www\.)?google\.[a-z]{2,3}$", host)
+        )
+
+    @classmethod
+    def _extract_url_from_text_candidate(cls, candidate: Any) -> str | None:
+        if not isinstance(candidate, str):
+            return None
+        cleaned = candidate.strip()
+        if not cleaned:
+            return None
+
+        # Breadcrumbs trennen Host und Pfadsegmente oft per "›"
+        head = cleaned.split("›", 1)[0].strip()
+        # Abgeschnittene Ellipsen entfernen
+        if head.endswith("...") or head.endswith("…"):
+            head = head.rstrip(".…").strip()
+            # Falls Query-String abgeschnitten wurde, sauber bei '?' kappen
+            if "?" in head:
+                head = head.split("?", 1)[0]
+
+        if head.lower().startswith(("http://", "https://")):
+            if not cls._is_google_wrapper_url(head):
+                return head
+            return None
+
+        # Fallback: nackter Hostname (z. B. website_name="shopsphereco.com")
+        bare = head.split("/", 1)[0].strip().lower()
+        if DOMAIN_LIKE_PATTERN.match(bare):
+            candidate_url = f"https://{bare}/"
+            if not cls._is_google_wrapper_url(candidate_url):
+                return candidate_url
+        return None
+
+    @classmethod
+    def _resolve_organic_url(cls, item: dict[str, Any]) -> str | None:
+        raw_url = item.get("url")
+        if isinstance(raw_url, str) and raw_url.strip():
+            url_str = raw_url.strip()
+            if not cls._is_google_wrapper_url(url_str):
+                return url_str
+
+        # Bei Google EU/DMA Redirect-URLs (https://google.com/goto?url=...) echte Ziel-URL auflösen
+        for field_name in ("title", "breadcrumb", "website_name"):
+            resolved = cls._extract_url_from_text_candidate(item.get(field_name))
+            if resolved:
+                return resolved
+
+        return None
+
+    @staticmethod
+    def _iter_organic_items(items: list[Any]) -> Iterator[dict[str, Any]]:
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            item_type = item.get("type")
+            if item_type == "organic":
+                yield item
+            elif item_type == "results_container":
+                nested_items = item.get("items")
+                if isinstance(nested_items, list):
+                    for nested in nested_items:
+                        if isinstance(nested, dict) and nested.get("type") == "organic":
+                            yield nested
+
+    @staticmethod
+    def _is_excluded_domain(url: str) -> bool:
+        try:
+            norm = normalize_url(url)
+        except ValueError:
+            return True
+        return norm.registrable_domain in EXCLUDED_DISCOVERY_DOMAINS
+
     def _parse_response(
         self,
         response: httpx.Response,
@@ -231,7 +390,9 @@ class DataForSEOAdapter(DiscoveryProvider):
                     f"DataForSEO Task Rate-Limit: {task_msg}",
                     provider=self.provider_code,
                 )
-            retryable = isinstance(task_status, int) and task_status >= 50000
+            retryable = isinstance(task_status, int) and (
+                task_status >= 50000 or task_status in RETRYABLE_TASK_STATUS_CODES
+            )
             raise DiscoveryProviderError(
                 f"DataForSEO Task-Status {task_status}: {task_msg}",
                 provider=self.provider_code,
@@ -257,13 +418,9 @@ class DataForSEOAdapter(DiscoveryProvider):
             if not isinstance(items, list):
                 continue
 
-            for item in items:
-                if not isinstance(item, dict):
-                    continue
-                if item.get("type") != "organic":
-                    continue
-                raw_url = item.get("url")
-                if not isinstance(raw_url, str) or not raw_url.strip():
+            for item in self._iter_organic_items(items):
+                resolved_url = self._resolve_organic_url(item)
+                if not resolved_url or self._is_excluded_domain(resolved_url):
                     continue
 
                 rank_raw = item.get("rank_absolute") or item.get("rank_group")
@@ -273,7 +430,7 @@ class DataForSEOAdapter(DiscoveryProvider):
 
                 extracted.append(
                     DiscoveryResult(
-                        url=raw_url.strip(),
+                        url=resolved_url,
                         title=item.get("title"),
                         snippet=item.get("description"),
                         position=position,
@@ -284,7 +441,9 @@ class DataForSEOAdapter(DiscoveryProvider):
                         provider_metadata={
                             "domain": item.get("domain"),
                             "breadcrumb": item.get("breadcrumb"),
+                            "website_name": item.get("website_name"),
                             "rank_group": item.get("rank_group"),
+                            "checks": item.get("checks"),
                         },
                     )
                 )

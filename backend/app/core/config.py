@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     dataforseo_base_url: str = "https://api.dataforseo.com"
     dataforseo_login: str | None = None
     dataforseo_password: str | None = None
-    dataforseo_timeout_seconds: float = 15.0
+    dataforseo_timeout_seconds: float = 60.0
     dataforseo_max_retries: int = 2
 
     hubspot_base_url: str = "https://api.hubapi.com"

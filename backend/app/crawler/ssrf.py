@@ -32,11 +32,15 @@ class BlockedTargetError(ValueError):
     """Ziel-URL oder aufgelöste IP-Adresse verstößt gegen die SSRF-Richtlinie."""
 
 
+class DnsResolutionError(ValueError):
+    """Hostname konnte nicht per DNS aufgelöst werden (nicht erreichbare Domain)."""
+
+
 def default_dns_resolver(hostname: str) -> list[str]:
     try:
         infos = socket.getaddrinfo(hostname, None, proto=socket.IPPROTO_TCP)
     except socket.gaierror as exc:
-        raise BlockedTargetError(f"DNS-Auflösung fehlgeschlagen für '{hostname}': {exc}") from exc
+        raise DnsResolutionError(f"DNS-Auflösung fehlgeschlagen für '{hostname}': {exc}") from exc
 
     ips: list[str] = []
     for info in infos:
@@ -46,7 +50,7 @@ def default_dns_resolver(hostname: str) -> list[str]:
             if ip_str not in ips:
                 ips.append(ip_str)
     if not ips:
-        raise BlockedTargetError(f"Keine IP-Adresse für '{hostname}' aufgelöst.")
+        raise DnsResolutionError(f"Keine IP-Adresse für '{hostname}' aufgelöst.")
     return ips
 
 

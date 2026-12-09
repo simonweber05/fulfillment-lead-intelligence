@@ -241,3 +241,154 @@ def test_dataforseo_requires_credentials() -> None:
         asyncio.run(adapter.search(DiscoveryRequest(query="no creds")))
 
     assert exc_info.value.retryable is False
+
+
+def test_dataforseo_resolves_google_goto_urls_nested_containers_and_filters_aggregators() -> None:
+    captured_payload: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal captured_payload
+        captured_payload = json.loads(request.content.decode("utf-8"))[0]
+        return httpx.Response(
+            200,
+            json={
+                "status_code": 20000,
+                "cost": 0.002,
+                "tasks": [
+                    {
+                        "id": "task-eu-goto-1",
+                        "status_code": 20000,
+                        "cost": 0.002,
+                        "result": [
+                            {
+                                "items": [
+                                    {
+                                        "type": "popular_products",
+                                        "items": [
+                                            {
+                                                "type": "popular_products_element",
+                                                "url": "https://google.com/goto?url=CAES...",
+                                                "domain": "google.com",
+                                            }
+                                        ],
+                                    },
+                                    {
+                                        "type": "organic",
+                                        "rank_group": 1,
+                                        "rank_absolute": 2,
+                                        "page": 1,
+                                        "domain": "google.com",
+                                        "title": "https://shopsphereco.com/collections/tech-gadgets",
+                                        "url": "https://google.com/goto?url=CAES123",
+                                        "breadcrumb": "https://shopsphereco.com › tech-...",
+                                        "website_name": "shopsphereco.com",
+                                    },
+                                    {
+                                        "type": "results_container",
+                                        "title": "Geschäfte",
+                                        "items": [
+                                            {
+                                                "type": "organic",
+                                                "rank_group": 1,
+                                                "rank_absolute": 0,
+                                                "page": 1,
+                                                "domain": "google.com",
+                                                "title": "Buy gadgets on AliExpress",
+                                                "url": "https://google.com/goto?url=CAES_ALI",
+                                                "breadcrumb": "https://www.aliexpress.com/w/wholesale-gadgets.html",
+                                                "website_name": "AliExpress",
+                                                "checks": ["is_store"],
+                                            },
+                                            {
+                                                "type": "organic",
+                                                "rank_group": 2,
+                                                "rank_absolute": 0,
+                                                "page": 1,
+                                                "domain": "google.com",
+                                                "title": "Gadgets, cadeaux — getDigital",
+                                                "url": "https://google.com/goto?url=CAES_GD",
+                                                "breadcrumb": "https://www.getdigital.fr/",
+                                                "website_name": "getDigital",
+                                                "checks": ["is_store"],
+                                            },
+                                        ],
+                                    },
+                                    {
+                                        "type": "organic",
+                                        "rank_group": 2,
+                                        "rank_absolute": 4,
+                                        "page": 1,
+                                        "domain": "google.com",
+                                        "title": "Gadgets - Prime Essential Goods",
+                                        "url": "https://google.com/goto?url=CAES_PRIME",
+                                        "breadcrumb": "https://primeessentialsgoods.com › ...",
+                                        "website_name": "primeessentialsgoods.com",
+                                    },
+                                    {
+                                        "type": "organic",
+                                        "rank_group": 3,
+                                        "rank_absolute": 5,
+                                        "page": 1,
+                                        "domain": "google.com",
+                                        "title": "GADGET SHOP ONLINE",
+                                        "url": "https://google.com/goto?url=CAES_YT",
+                                        "breadcrumb": "https://www.youtube.com › chan...",
+                                        "website_name": "YouTube",
+                                    },
+                                    {
+                                        "type": "organic",
+                                        "rank_group": 4,
+                                        "rank_absolute": 6,
+                                        "page": 1,
+                                        "domain": "google.com",
+                                        "title": "https://gadgetik.com/collections/all?srsltid=AY6E9...",
+                                        "url": "https://google.com/goto?url=CAES_GAD",
+                                        "breadcrumb": "https://gadgetik.com › collections",
+                                        "website_name": "gadgets 4 everyone ltd",
+                                    },
+                                ]
+                            }
+                        ],
+                    }
+                ],
+            },
+        )
+
+    adapter = _build_adapter(handler)
+    res = asyncio.run(adapter.search(DiscoveryRequest(query="Gadget Onlineshop", country_code="DE")))
+
+    assert captured_payload["se_domain"] == "google.de"
+    resolved_urls = [item.url for item in res.results]
+    assert resolved_urls == [
+        "https://shopsphereco.com/collections/tech-gadgets",
+        "https://www.getdigital.fr/",
+        "https://primeessentialsgoods.com",
+        "https://gadgetik.com/collections/all",
+    ]
+    assert all("google.com" not in u for u in resolved_urls)
+    assert all("aliexpress.com" not in u for u in resolved_urls)
+    assert all("youtube.com" not in u for u in resolved_urls)
+
+
+def test_dataforseo_marks_task_status_40101_as_retryable() -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "status_code": 20000,
+                "tasks": [
+                    {
+                        "id": "task-40101",
+                        "status_code": 40101,
+                        "status_message": "Internal SE Server Error.",
+                        "result": None,
+                    }
+                ],
+            },
+        )
+
+    adapter = _build_adapter(handler, max_retries=0)
+    with pytest.raises(DiscoveryProviderError) as exc_info:
+        asyncio.run(adapter.search(DiscoveryRequest(query="Sport Speyer Onlineshop")))
+
+    assert exc_info.value.retryable is True
