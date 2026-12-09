@@ -31,6 +31,17 @@ signal_category_enum = ENUM(
     create_type=False,
 )
 
+lead_tier_enum = ENUM(
+    "A",
+    "B",
+    "C",
+    "D",
+    "disqualified",
+    name="lead_tier",
+    schema="intelligence",
+    create_type=False,
+)
+
 
 class EntityProfile(Base):
     __tablename__ = "entity_profiles"
@@ -137,3 +148,47 @@ class ExtractionEvidence(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     profile: Mapped["EntityProfile"] = relationship(back_populates="evidences")
+
+
+class LeadScore(Base):
+    __tablename__ = "lead_scores"
+    __table_args__ = {"schema": "intelligence"}
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    public_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=False,
+        server_default=text("gen_random_uuid()"),
+    )
+    domain_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("registry.domains.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    web_entity_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("registry.web_entities.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    entity_profile_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("intelligence.entity_profiles.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    scoring_version: Mapped[str] = mapped_column(String(32), nullable=False, default="icp_v1")
+    total_score: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2),
+        nullable=False,
+        default=Decimal("0.00"),
+    )
+    tier: Mapped[str] = mapped_column(lead_tier_enum, nullable=False)
+    is_qualified_lead: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    disqualification_reasons: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    dimension_scores: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    score_reasons: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    scored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    profile: Mapped["EntityProfile"] = relationship()

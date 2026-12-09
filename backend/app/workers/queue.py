@@ -11,6 +11,7 @@ JobType = Literal[
     "discovery.dispatch_due",
     "crawler.crawl_entity",
     "extraction.extract_entity",
+    "scoring.score_entity",
 ]
 
 JobStatus = Literal[

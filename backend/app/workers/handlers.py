@@ -11,6 +11,7 @@ from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.repository import DiscoveryRepository
 from app.discovery.scheduler import DiscoveryService
 from app.extraction.service import EntityExtractionService
+from app.scoring.service import LeadScoringService
 from app.workers.queue import JobMessage, RedisJobQueue
 
 
@@ -119,6 +120,23 @@ async def execute_job(job: JobMessage, ctx: JobExecutionContext) -> dict[str, An
             "is_ecommerce_shop": profile.is_ecommerce_shop,
             "detected_platform": profile.detected_platform,
             "evidence_count": len(profile.evidences),
+        }
+
+    if job.job_type == "scoring.score_entity":
+        raw_entity_id = job.payload.get("web_entity_public_id")
+        if not raw_entity_id:
+            raise ValueError("Job-Payload fehlt 'web_entity_public_id'.")
+        entity_public_id = uuid.UUID(str(raw_entity_id))
+
+        with ctx.session_factory() as db:
+            scorer = LeadScoringService(db=db)
+            score = scorer.score_web_entity(entity_public_id)
+
+        return {
+            "score_public_id": str(score.public_id),
+            "total_score": str(score.total_score),
+            "tier": score.tier,
+            "is_qualified_lead": score.is_qualified_lead,
         }
 
     raise ValueError(f"Unbekannter Job-Typ: {job.job_type}")

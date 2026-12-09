@@ -6,6 +6,7 @@ from app.api.v1.domains import router as domains_router
 from app.api.v1.exclusions import router as exclusions_router
 from app.api.v1.extraction import router as extraction_router
 from app.api.v1.jobs import router as jobs_router
+from app.api.v1.scoring import router as scoring_router
 
 api_v1_router = APIRouter(prefix="/api/v1")
 api_v1_router.include_router(domains_router)
@@ -14,3 +15,4 @@ api_v1_router.include_router(discovery_router)
 api_v1_router.include_router(jobs_router)
 api_v1_router.include_router(crawler_router)
 api_v1_router.include_router(extraction_router)
+api_v1_router.include_router(scoring_router)
