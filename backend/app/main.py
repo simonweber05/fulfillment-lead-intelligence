@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 from fastapi import FastAPI, Request, Response
 
 from app.api.health import router as health_router
+from app.api.v1.router import api_v1_router
 from app.core.config import settings
 from app.core.logging import configure_logging, request_id_ctx
 
@@ -34,6 +35,7 @@ def create_app() -> FastAPI:
             request_id_ctx.reset(token)
 
     application.include_router(health_router)
+    application.include_router(api_v1_router)
     return application
 
 
