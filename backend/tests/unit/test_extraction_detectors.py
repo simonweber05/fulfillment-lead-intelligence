@@ -94,3 +94,62 @@ def test_extracts_carriers_and_fulfillment_indicators() -> None:
     assert res.fulfillment_signals["self_fulfillment_hint"] is True
     assert res.fulfillment_signals["international_shipping"] is True
     assert res.fulfillment_signals["free_shipping_threshold_eur"] == 49.0
+
+
+def test_extracts_decision_makers_from_imprint_and_about_pages() -> None:
+    pages = [
+        PageSnapshotInput(
+            fetched_page_id=5,
+            page_category="imprint",
+            url="https://www.pfalz-roesterei.de/impressum",
+            title="Impressum",
+            meta_description=None,
+            text_content=(
+                "Pfalz Rösterei GmbH, 67346 Speyer. "
+                "Geschäftsführer: Simon Weber, Dr. Anna-Lena Becker. "
+                "Vertreten durch: Pfalz Verwaltungs GmbH. "
+                "Registergericht: Amtsgericht Ludwigshafen, HRB 68123."
+            ),
+            html_snapshot="<html><body>Impressum</body></html>",
+        ),
+        PageSnapshotInput(
+            fetched_page_id=6,
+            page_category="contact",
+            url="https://www.pfalz-roesterei.de/ueber-uns",
+            title="Über uns",
+            meta_description=None,
+            text_content="Gründer: Lukas Hartmann und Simon Weber. Wir rösten seit 2019.",
+            html_snapshot="<html><body>Über uns</body></html>",
+        ),
+    ]
+
+    res = extract_company_identity(pages, top_level_domain="de")
+    assert res.decision_makers == [
+        {"name": "Simon Weber", "role": "Geschäftsführer"},
+        {"name": "Dr. Anna-Lena Becker", "role": "Geschäftsführer"},
+        {"name": "Lukas Hartmann", "role": "Gründer"},
+    ]
+    dm_evidences = [ev for ev in res.evidences if ev.signal_key == "decision_maker"]
+    assert len(dm_evidences) == 3
+    assert dm_evidences[0].signal_category == "company_identity"
+    assert dm_evidences[0].signal_value == "Simon Weber (Geschäftsführer)"
+
+
+def test_extracts_inhaber_and_vorstand_decision_makers() -> None:
+    pages = [
+        PageSnapshotInput(
+            fetched_page_id=7,
+            page_category="imprint",
+            url="https://www.manufaktur-rhein.de/impressum",
+            title="Impressum",
+            meta_description=None,
+            text_content="Inhaber: Peter Klein. Vorstand: Prof. Dr. Klaus Bergmann.",
+            html_snapshot="<html><body>Impressum</body></html>",
+        )
+    ]
+
+    res = extract_company_identity(pages, top_level_domain="de")
+    assert res.decision_makers == [
+        {"name": "Peter Klein", "role": "Inhaber"},
+        {"name": "Prof. Dr. Klaus Bergmann", "role": "Vorstand"},
+    ]

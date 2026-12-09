@@ -25,6 +25,7 @@ def test_serializes_leads_with_comma_delimiter_and_top_3_reasons() -> None:
         country_code="DE",
         contact_emails=["info@pfalz-kerzen-shop.de", "sales@pfalz-kerzen-shop.de"],
         contact_phones=["+49 6232 987654"],
+        decision_makers=[{"name": "Simon Weber", "role": "Geschäftsführer"}],
         shipping_carriers=["DHL", "Hermes"],
         self_fulfillment_hint=True,
         vat_id="DE321654987",
@@ -64,6 +65,8 @@ def test_serializes_leads_with_comma_delimiter_and_top_3_reasons() -> None:
     assert item["registrable_domain"] == "pfalz-kerzen-shop.de"
     assert item["contact_email"] == "info@pfalz-kerzen-shop.de"
     assert item["contact_phone"] == "+49 6232 987654"
+    assert item["decision_maker_name"] == "Simon Weber"
+    assert item["decision_maker_role"] == "Geschäftsführer"
     assert item["shipping_carriers"] == "DHL|Hermes"
     assert item["self_fulfillment_hint"] == "true"
     assert item["vat_id"] == "DE321654987"
@@ -128,6 +131,8 @@ def test_serializes_empty_optional_fields_and_empty_dataset() -> None:
     assert item["detected_platform"] == ""
     assert item["contact_email"] == ""
     assert item["contact_phone"] == ""
+    assert item["decision_maker_name"] == ""
+    assert item["decision_maker_role"] == ""
     assert item["shipping_carriers"] == ""
     assert item["self_fulfillment_hint"] == "false"
     assert item["vat_id"] == ""

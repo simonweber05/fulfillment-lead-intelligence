@@ -18,6 +18,8 @@ LEAD_EXPORT_COLUMNS: tuple[str, ...] = (
     "country_code",
     "contact_email",
     "contact_phone",
+    "decision_maker_name",
+    "decision_maker_role",
     "shipping_carriers",
     "self_fulfillment_hint",
     "vat_id",
@@ -40,6 +42,7 @@ class LeadExportRow:
     country_code: str | None = None
     contact_emails: list[str] = field(default_factory=list)
     contact_phones: list[str] = field(default_factory=list)
+    decision_makers: list[dict[str, str]] = field(default_factory=list)
     shipping_carriers: list[str] = field(default_factory=list)
     self_fulfillment_hint: bool = False
     vat_id: str | None = None
@@ -90,6 +93,9 @@ def serialize_leads_to_csv(
     for row in rows:
         primary_email = next((e.strip() for e in row.contact_emails if e and e.strip()), "")
         primary_phone = next((p.strip() for p in row.contact_phones if p and p.strip()), "")
+        primary_dm = row.decision_makers[0] if row.decision_makers else {}
+        dm_name = str(primary_dm.get("name", "")).strip()
+        dm_role = str(primary_dm.get("role", "")).strip()
         carriers = "|".join(c.strip() for c in row.shipping_carriers if c and c.strip())
         top_reasons = "|".join(extract_top_reasons(row.score_reasons, limit=3))
 
@@ -107,6 +113,8 @@ def serialize_leads_to_csv(
                 row.country_code or "",
                 primary_email,
                 primary_phone,
+                dm_name,
+                dm_role,
                 carriers,
                 "true" if row.self_fulfillment_hint else "false",
                 row.vat_id or "",

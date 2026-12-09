@@ -88,6 +88,7 @@ class EntityProfile(Base):
     registration_number: Mapped[str | None] = mapped_column(String(64))
     contact_emails: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     contact_phones: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    decision_makers: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     street_address: Mapped[str | None] = mapped_column(Text)
     postal_code: Mapped[str | None] = mapped_column(String(12))
     city: Mapped[str | None] = mapped_column(Text)

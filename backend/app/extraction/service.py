@@ -7,7 +7,7 @@ from app.db.models.intelligence_models import EntityProfile
 from app.extraction.fulfillment_extractor import extract_fulfillment_signals
 from app.extraction.imprint_extractor import extract_company_identity
 from app.extraction.repository import ExtractionRepository
-from app.extraction.schemas import EntityProfileRead, ExtractionEvidenceRead
+from app.extraction.schemas import DecisionMakerRead, EntityProfileRead, ExtractionEvidenceRead
 from app.extraction.shop_detector import detect_shop_and_platform
 from app.extraction.types import PageSnapshotInput
 
@@ -37,6 +37,9 @@ class EntityExtractionService:
             registration_number=profile.registration_number,
             contact_emails=list(profile.contact_emails),
             contact_phones=list(profile.contact_phones),
+            decision_makers=[
+                DecisionMakerRead.model_validate(dm) for dm in (profile.decision_makers or [])
+            ],
             street_address=profile.street_address,
             postal_code=profile.postal_code,
             city=profile.city,

@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 import re
 
@@ -35,6 +35,83 @@ PHONE_PATTERN = re.compile(
 
 IGNORED_EMAIL_EXTENSIONS: tuple[str, ...] = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp")
 
+DECISION_MAKER_TRIGGER_PATTERN = re.compile(
+    r"\b("
+    r"Geschäftsführer(?:in|innen)?|"
+    r"Geschäftsführung|"
+    r"Inhaber(?:in)?|"
+    r"Vertreten\s+durch(?:\s+die\s+Geschäftsführung|\s+den\s+Geschäftsführer|\s+den\s+Vorstand)?|"
+    r"Vorstand(?:svorsitzende[rn]?)?|"
+    r"Gründer(?:in)?"
+    r")\s*:?\s+"
+    r"((?:(?!\b(?:Geschäftsführer|Geschäftsführung|Inhaber|Vertreten\s+durch|Vorstand|Gründer)\b)"
+    r"[^;|\n]){3,160})",
+    re.IGNORECASE,
+)
+
+SENTENCE_END_PATTERN = re.compile(
+    r"(?<!\bDr)(?<!\bProf)(?<!\bKfm)(?<!\bIng)(?<!\bDipl)\.(?:\s|$)"
+)
+
+STREET_SUFFIXES: tuple[str, ...] = (
+    "str",
+    "straße",
+    "strasse",
+    "weg",
+    "gasse",
+    "platz",
+    "allee",
+    "damm",
+    "ring",
+    "ufer",
+    "chaussee",
+)
+
+DECISION_MAKER_STOP_BOUNDARY = re.compile(
+    r"\b(?:Registergericht|Amtsgericht|Handelsregister|Telefon|Tel\.?|Fax|E-Mail|Email|Mail|"
+    r"USt-?IdNr\.?|Umsatzsteuer|Steuernummer|HR[AB]\s*\d|Sitz|Anschrift|Adresse|Kontakt|"
+    r"Inhaltlich|Verantwortlich|Angaben|Geschäftsführer|Geschäftsführung|Inhaber|Vorstand|"
+    r"Vertreten|Gründer|Website|Web|Internet)\b",
+    re.IGNORECASE,
+)
+
+PERSON_NAME_PATTERN = re.compile(
+    r"^(?:(?:Prof\.|Dr\.|Dipl\.-(?:Kfm\.|Ing\.|Wirt\.-Ing\.))\s+){0,2}"
+    r"[A-ZÄÖÜ][a-zäöüß]+(?:-[A-ZÄÖÜ][a-zäöüß]+)?"
+    r"(?:\s+[A-ZÄÖÜ][a-zäöüß]+(?:-[A-ZÄÖÜ][a-zäöüß]+)?)?"
+    r"(?:\s+(?:von|van|de|zu|der)){0,2}"
+    r"\s+[A-ZÄÖÜ][a-zäöüß]+(?:-[A-ZÄÖÜ][a-zäöüß]+)?$"
+)
+
+NON_PERSON_TOKENS: frozenset[str] = frozenset(
+    {
+        "gmbh",
+        "ug",
+        "ag",
+        "kg",
+        "ohg",
+        "gbr",
+        "mbh",
+        "co",
+        "verwaltungs",
+        "verwaltung",
+        "beteiligungs",
+        "holding",
+        "gesellschaft",
+        "unternehmen",
+        "manufaktur",
+        "deutschland",
+        "impressum",
+        "kontakt",
+        "datenschutz",
+        "straße",
+        "strasse",
+        "platz",
+        "allee",
+        "ring",
+    }
+)
+
 
 @dataclass(frozen=True)
 class CompanyIdentityResult:
@@ -50,6 +127,7 @@ class CompanyIdentityResult:
     contact_phones: list[str]
     is_german_relevant: bool
     evidences: list[EvidenceDraft]
+    decision_makers: list[dict[str, str]] = field(default_factory=list)
 
 
 def _snippet(text: str, match: re.Match[str], radius: int = 45) -> str:
@@ -79,6 +157,51 @@ def _extract_legal_form(legal_name: str) -> str:
     return "other"
 
 
+def _normalize_role(raw_role: str) -> str:
+    lowered = " ".join(raw_role.lower().split())
+    if "geschäftsführer" in lowered or "geschäftsführung" in lowered:
+        if "geschäftsführerin" in lowered:
+            return "Geschäftsführerin"
+        return "Geschäftsführer"
+    if "inhaberin" in lowered:
+        return "Inhaberin"
+    if "inhaber" in lowered:
+        return "Inhaber"
+    if "vorstand" in lowered:
+        return "Vorstand"
+    if "gründerin" in lowered:
+        return "Gründerin"
+    if "gründer" in lowered:
+        return "Gründer"
+    return "Vertreten durch"
+
+
+def _extract_names_from_segment(segment: str) -> list[str]:
+    trimmed = SENTENCE_END_PATTERN.split(segment, maxsplit=1)[0]
+    boundary_match = DECISION_MAKER_STOP_BOUNDARY.search(trimmed)
+    trimmed = trimmed[: boundary_match.start()] if boundary_match else trimmed
+    # Ziffern (z. B. Hausnummer/PLZ) beenden den Namensabschnitt
+    trimmed = re.split(r"\d", trimmed, maxsplit=1)[0].strip(" ,:-–—")
+    if not trimmed:
+        return []
+
+    raw_candidates = re.split(r"\s*(?:,|/|&|\bund\b)\s*", trimmed)
+    names: list[str] = []
+    for raw in raw_candidates:
+        candidate = " ".join(raw.split()).strip(" ,:-–—()")
+        if not candidate or len(candidate) > 65:
+            continue
+        tokens = [tok.strip(".").lower() for tok in candidate.split()]
+        if any(
+            tok in NON_PERSON_TOKENS or tok.endswith(STREET_SUFFIXES)
+            for tok in tokens
+        ):
+            continue
+        if PERSON_NAME_PATTERN.match(candidate):
+            names.append(candidate)
+    return names
+
+
 def extract_company_identity(
     pages: list[PageSnapshotInput],
     *,
@@ -98,6 +221,8 @@ def extract_company_identity(
     country_code: str | None = None
     emails: list[str] = []
     phones: list[str] = []
+    decision_makers: list[dict[str, str]] = []
+    seen_dm_names: set[str] = set()
 
     for page in ordered_pages:
         text = page.text_content
@@ -218,6 +343,33 @@ def extract_company_identity(
                     )
                 )
 
+        if page.page_category in ("imprint", "contact", "homepage") and len(decision_makers) < 5:
+            dm_conf = (
+                Decimal("0.900")
+                if page.page_category in ("imprint", "contact")
+                else Decimal("0.800")
+            )
+            for m_dm in DECISION_MAKER_TRIGGER_PATTERN.finditer(text):
+                role = _normalize_role(m_dm.group(1))
+                for person_name in _extract_names_from_segment(m_dm.group(2)):
+                    key = person_name.lower()
+                    if key in seen_dm_names or len(decision_makers) >= 5:
+                        continue
+                    seen_dm_names.add(key)
+                    decision_makers.append({"name": person_name, "role": role})
+                    evidences.append(
+                        EvidenceDraft(
+                            fetched_page_id=page.fetched_page_id,
+                            signal_category="company_identity",
+                            signal_key="decision_maker",
+                            signal_value=f"{person_name} ({role})",
+                            confidence=dm_conf,
+                            source_url=page.url,
+                            page_category=page.page_category,
+                            evidence_snippet=_snippet(text, m_dm),
+                        )
+                    )
+
     if country_code is None and top_level_domain in ("de", "at", "ch"):
         country_code = top_level_domain.upper()
 
@@ -241,4 +393,5 @@ def extract_company_identity(
         contact_phones=phones,
         is_german_relevant=is_german_relevant,
         evidences=evidences,
+        decision_makers=decision_makers,
     )

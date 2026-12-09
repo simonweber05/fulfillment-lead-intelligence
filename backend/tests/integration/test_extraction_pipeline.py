@@ -112,6 +112,7 @@ def test_end_to_end_discovery_crawl_and_extraction_with_evidences() -> None:
                 headers={"Content-Type": "text/html; charset=utf-8"},
                 text=(
                     "<html><body>Pfalz Kerzen Manufaktur UG (haftungsbeschränkt), "
+                    "Geschäftsführer: Max Mustermann, "
                     "Wormser Landstr. 5, 67346 Speyer, Amtsgericht Ludwigshafen HRB 70111, "
                     "USt-IdNr. DE321654987, E-Mail: info@pfalz-kerzen-shop.de</body></html>"
                 ),
@@ -201,6 +202,10 @@ def test_end_to_end_discovery_crawl_and_extraction_with_evidences() -> None:
         assert profile["legal_form"] == "UG (haftungsbeschränkt)"
         assert profile["vat_id"] == "DE321654987"
         assert profile["city"] == "Speyer"
+        assert profile["decision_makers"] == [
+            {"name": "Max Mustermann", "role": "Geschäftsführer"}
+        ]
+        assert any(ev["signal_key"] == "decision_maker" for ev in profile["evidences"])
         assert profile["shipping_carriers"] == ["DHL", "Hermes"]
         assert profile["fulfillment_signals"]["self_fulfillment_hint"] is True
         assert len(profile["evidences"]) >= 6

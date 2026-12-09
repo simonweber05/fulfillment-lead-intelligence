@@ -105,6 +105,7 @@ class ExtractionRepository:
         profile.registration_number = company_res.registration_number
         profile.contact_emails = company_res.contact_emails
         profile.contact_phones = company_res.contact_phones
+        profile.decision_makers = company_res.decision_makers
         profile.postal_code = company_res.postal_code
         profile.city = company_res.city
         profile.country_code = company_res.country_code

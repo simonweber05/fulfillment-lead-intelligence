@@ -5,6 +5,11 @@ import uuid
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class DecisionMakerRead(BaseModel):
+    name: str
+    role: str
+
+
 class ExtractionEvidenceRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -35,6 +40,7 @@ class EntityProfileRead(BaseModel):
     registration_number: str | None
     contact_emails: list[str]
     contact_phones: list[str]
+    decision_makers: list[DecisionMakerRead] = Field(default_factory=list)
     street_address: str | None
     postal_code: str | None
     city: str | None

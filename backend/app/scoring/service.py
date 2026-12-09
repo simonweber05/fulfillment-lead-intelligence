@@ -168,6 +168,7 @@ class LeadScoringService:
                 country_code=profile.country_code or domain.country_code,
                 contact_emails=list(profile.contact_emails),
                 contact_phones=list(profile.contact_phones),
+                decision_makers=list(profile.decision_makers or []),
                 shipping_carriers=list(profile.shipping_carriers),
                 self_fulfillment_hint=bool(
                     (profile.fulfillment_signals or {}).get("self_fulfillment_hint")

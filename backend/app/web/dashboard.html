@@ -840,6 +840,7 @@
               <div><strong>SKU-Bucket:</strong> ${escapeHtml(profile.estimated_sku_bucket || "unknown")}</div>
               <div><strong>E-Mails:</strong> ${escapeHtml((profile.contact_emails || []).join(", ") || "–")}</div>
               <div><strong>Telefon:</strong> ${escapeHtml((profile.contact_phones || []).join(", ") || "–")}</div>
+              <div><strong>Entscheider:</strong> ${escapeHtml((profile.decision_makers || []).map((d) => `${d.name} (${d.role})`).join(", ") || "–")}</div>
               <div><strong>Carrier:</strong> ${escapeHtml((profile.shipping_carriers || []).join(", ") || "–")}</div>
               <div><strong>Fulfillment-Signale:</strong> ${escapeHtml(JSON.stringify(profile.fulfillment_signals || {}))}</div>
             </div>
