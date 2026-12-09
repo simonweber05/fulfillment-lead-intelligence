@@ -11,6 +11,7 @@ from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.repository import DiscoveryRepository
 from app.discovery.scheduler import DiscoveryService
 from app.extraction.service import EntityExtractionService
+from app.pipeline.service import LeadPipelineService
 from app.scoring.service import LeadScoringService
 from app.workers.queue import JobMessage, RedisJobQueue
 
@@ -35,6 +36,7 @@ async def execute_job(job: JobMessage, ctx: JobExecutionContext) -> dict[str, An
             raise ValueError("Job-Payload fehlt 'query_public_id'.")
         query_public_id = uuid.UUID(str(raw_query_id))
         depth = int(job.payload.get("depth", 10))
+        auto_enrich = bool(job.payload.get("auto_enrich", False))
 
         with ctx.session_factory() as db:
             service = DiscoveryService(db=db, provider_registry=ctx.provider_registry)
@@ -47,12 +49,34 @@ async def execute_job(job: JobMessage, ctx: JobExecutionContext) -> dict[str, An
                 raise RetryableJobError(message)
             raise RuntimeError(message)
 
-        return {
+        summary: dict[str, Any] = {
             "run_public_id": str(run.public_id),
             "status": run.status,
             "unique_domains_found": run.unique_domains_found,
             "new_domains_created": run.new_domains_created,
         }
+
+        if auto_enrich:
+            with ctx.session_factory() as db:
+                pipeline = LeadPipelineService(db=db)
+                entity_ids = pipeline.find_unanalyzed_entity_ids_for_discovery_run(run.public_id)
+
+            enqueued_enrich_job_ids: list[str] = []
+            for entity_id in entity_ids:
+                record, created = await ctx.queue.enqueue(
+                    "pipeline.enrich_entity",
+                    {"web_entity_public_id": str(entity_id), "max_subpages": 3},
+                    idempotency_key=f"enrich_entity:{entity_id}",
+                    max_attempts=ctx.max_job_attempts,
+                    correlation_id=job.correlation_id,
+                )
+                if created:
+                    enqueued_enrich_job_ids.append(str(record.job_id))
+
+            summary["enqueued_enrich_jobs"] = len(enqueued_enrich_job_ids)
+            summary["enrich_job_ids"] = enqueued_enrich_job_ids
+
+        return summary
 
     if job.job_type == "discovery.dispatch_due":
         limit = int(job.payload.get("limit", 10))
@@ -137,6 +161,32 @@ async def execute_job(job: JobMessage, ctx: JobExecutionContext) -> dict[str, An
             "total_score": str(score.total_score),
             "tier": score.tier,
             "is_qualified_lead": score.is_qualified_lead,
+        }
+
+    if job.job_type == "pipeline.enrich_entity":
+        raw_entity_id = job.payload.get("web_entity_public_id")
+        if not raw_entity_id:
+            raise ValueError("Job-Payload fehlt 'web_entity_public_id'.")
+        entity_public_id = uuid.UUID(str(raw_entity_id))
+        max_subpages = int(job.payload.get("max_subpages", 3))
+
+        with ctx.session_factory() as db:
+            pipeline = LeadPipelineService(db=db, http_client=ctx.http_client)
+            result = await pipeline.enrich_web_entity(
+                entity_public_id,
+                max_subpages=max_subpages,
+            )
+
+        return {
+            "web_entity_public_id": str(result.web_entity_public_id),
+            "status": result.status,
+            "crawl_status": result.crawl_status,
+            "pages_fetched": result.pages_fetched,
+            "is_ecommerce_shop": result.is_ecommerce_shop,
+            "detected_platform": result.detected_platform,
+            "total_score": str(result.total_score) if result.total_score is not None else None,
+            "tier": result.tier,
+            "is_qualified_lead": result.is_qualified_lead,
         }
 
     raise ValueError(f"Unbekannter Job-Typ: {job.job_type}")

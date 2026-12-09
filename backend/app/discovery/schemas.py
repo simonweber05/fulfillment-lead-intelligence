@@ -95,6 +95,7 @@ class DiscoveryQueryBatchCreateResponse(BaseModel):
 
 class DiscoveryRunTriggerRequest(BaseModel):
     depth: int = Field(default=10, ge=1, le=100)
+    auto_enrich: bool = Field(default=False)
 
 
 class DiscoveryRunRead(BaseModel):

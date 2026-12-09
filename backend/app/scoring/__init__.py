@@ -5,6 +5,12 @@ from app.scoring.engine import (
     ScoringResult,
     evaluate_icp_score,
 )
+from app.scoring.export import (
+    LEAD_EXPORT_COLUMNS,
+    LeadExportRow,
+    extract_top_reasons,
+    serialize_leads_to_csv,
+)
 from app.scoring.repository import (
     MissingEntityProfileError,
     ScoringRepository,
@@ -20,6 +26,8 @@ from app.scoring.schemas import (
 from app.scoring.service import LeadScoringService
 
 __all__ = [
+    "LEAD_EXPORT_COLUMNS",
+    "LeadExportRow",
     "LeadListItemRead",
     "LeadListResponse",
     "LeadScoreRead",
@@ -34,4 +42,6 @@ __all__ = [
     "ScoringResult",
     "ScoringTargetNotFoundError",
     "evaluate_icp_score",
+    "extract_top_reasons",
+    "serialize_leads_to_csv",
 ]

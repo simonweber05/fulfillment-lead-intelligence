@@ -1,0 +1,161 @@
+from datetime import datetime, timezone
+import uuid
+
+from sqlalchemy import exists, func, or_, select
+from sqlalchemy.orm import Session
+
+from app.crawler.safe_client import SafeHttpClient
+from app.crawler.service import WebsiteCrawlerService
+from app.db.models.discovery_models import DiscoveryRun
+from app.db.models.registry_models import Domain, DomainDiscovery, DomainExclusion, WebEntity
+from app.extraction.service import EntityExtractionService
+from app.pipeline.schemas import EntityEnrichmentResult
+from app.scoring.service import LeadScoringService
+
+
+class PipelineTargetNotFoundError(LookupError):
+    pass
+
+
+class LeadPipelineService:
+    """
+    Orchestrierung der End-to-End-Anreicherungskette für eine WebEntity:
+    Exclusion-Prüfung -> Crawl -> Extraktion -> ICP-Scoring.
+    """
+
+    def __init__(
+        self,
+        db: Session,
+        http_client: SafeHttpClient | None = None,
+    ) -> None:
+        self._db = db
+        self._http_client = http_client
+
+    def _get_entity_and_domain(self, web_entity_public_id: uuid.UUID) -> tuple[WebEntity, Domain]:
+        stmt = (
+            select(WebEntity, Domain)
+            .join(Domain, Domain.id == WebEntity.domain_id)
+            .where(WebEntity.public_id == web_entity_public_id)
+        )
+        row = self._db.execute(stmt).one_or_none()
+        if row is None:
+            raise PipelineTargetNotFoundError(
+                f"WebEntity {web_entity_public_id} nicht gefunden."
+            )
+        return row[0], row[1]
+
+    def _is_domain_excluded_for_analysis(self, domain: Domain) -> bool:
+        if domain.lifecycle_status in ("excluded", "blocked"):
+            return True
+
+        now = datetime.now(timezone.utc)
+        exclusion_count = self._db.execute(
+            select(func.count(DomainExclusion.id)).where(
+                DomainExclusion.domain_id == domain.id,
+                DomainExclusion.scope.in_(("all", "analysis")),
+                DomainExclusion.revoked_at.is_(None),
+                or_(
+                    DomainExclusion.expires_at.is_(None),
+                    DomainExclusion.expires_at > now,
+                ),
+            )
+        ).scalar_one()
+        return exclusion_count > 0
+
+    async def enrich_web_entity(
+        self,
+        web_entity_public_id: uuid.UUID,
+        *,
+        max_subpages: int = 3,
+    ) -> EntityEnrichmentResult:
+        web_entity, domain = self._get_entity_and_domain(web_entity_public_id)
+
+        if self._is_domain_excluded_for_analysis(domain):
+            return EntityEnrichmentResult(
+                web_entity_public_id=web_entity.public_id,
+                status="skipped_excluded",
+                crawl_status=None,
+                pages_fetched=0,
+            )
+
+        crawler = WebsiteCrawlerService(db=self._db, http_client=self._http_client)
+        crawl_run = await crawler.crawl_web_entity(
+            web_entity_public_id,
+            max_subpages=max_subpages,
+        )
+
+        if crawl_run.pages_fetched == 0:
+            return EntityEnrichmentResult(
+                web_entity_public_id=web_entity.public_id,
+                status=crawl_run.status,
+                crawl_status=crawl_run.status,
+                pages_fetched=0,
+            )
+
+        extractor = EntityExtractionService(db=self._db)
+        profile = extractor.extract_for_web_entity(web_entity_public_id)
+
+        scorer = LeadScoringService(db=self._db)
+        score = scorer.score_web_entity(web_entity_public_id)
+
+        return EntityEnrichmentResult(
+            web_entity_public_id=web_entity.public_id,
+            status="completed",
+            crawl_status=crawl_run.status,
+            pages_fetched=crawl_run.pages_fetched,
+            is_ecommerce_shop=profile.is_ecommerce_shop,
+            detected_platform=profile.detected_platform,
+            total_score=score.total_score,
+            tier=score.tier,
+            is_qualified_lead=score.is_qualified_lead,
+        )
+
+    def _active_analysis_exclusion_clause(self):
+        now = datetime.now(timezone.utc)
+        return exists(
+            select(1).where(
+                DomainExclusion.domain_id == Domain.id,
+                DomainExclusion.scope.in_(("all", "analysis")),
+                DomainExclusion.revoked_at.is_(None),
+                or_(
+                    DomainExclusion.expires_at.is_(None),
+                    DomainExclusion.expires_at > now,
+                ),
+            )
+        )
+
+    def find_unanalyzed_entity_ids(self, *, limit: int = 25) -> list[uuid.UUID]:
+        active_exclusion = self._active_analysis_exclusion_clause()
+        stmt = (
+            select(WebEntity.public_id)
+            .join(Domain, Domain.id == WebEntity.domain_id)
+            .where(
+                Domain.analysis_status == "not_analyzed",
+                Domain.lifecycle_status.notin_(("excluded", "blocked", "unreachable")),
+                ~active_exclusion,
+            )
+            .order_by(Domain.priority.desc(), WebEntity.id.asc())
+            .limit(limit)
+        )
+        return list(self._db.execute(stmt).scalars().all())
+
+    def find_unanalyzed_entity_ids_for_discovery_run(
+        self,
+        discovery_run_public_id: uuid.UUID,
+    ) -> list[uuid.UUID]:
+        active_exclusion = self._active_analysis_exclusion_clause()
+        stmt = (
+            select(WebEntity.public_id)
+            .join(DomainDiscovery, DomainDiscovery.web_entity_id == WebEntity.id)
+            .join(DiscoveryRun, DiscoveryRun.id == DomainDiscovery.discovery_run_id)
+            .join(Domain, Domain.id == WebEntity.domain_id)
+            .where(
+                DiscoveryRun.public_id == discovery_run_public_id,
+                Domain.analysis_status == "not_analyzed",
+                Domain.lifecycle_status.notin_(("excluded", "blocked", "unreachable")),
+                ~active_exclusion,
+            )
+            .group_by(WebEntity.id, WebEntity.public_id, Domain.priority)
+            .order_by(Domain.priority.desc(), WebEntity.id.asc())
+        )
+        return list(self._db.execute(stmt).scalars().all())

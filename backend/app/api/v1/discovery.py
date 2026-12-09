@@ -113,9 +113,13 @@ async def enqueue_discovery_query(
     queue: RedisJobQueue = Depends(get_job_queue),
 ) -> JobEnqueueResponse:
     depth = payload.depth if payload is not None else 10
+    auto_enrich = payload.auto_enrich if payload is not None else False
+    job_payload: dict[str, object] = {"query_public_id": str(public_id), "depth": depth}
+    if auto_enrich:
+        job_payload["auto_enrich"] = True
     record, created = await queue.enqueue(
         "discovery.run_query",
-        {"query_public_id": str(public_id), "depth": depth},
+        job_payload,
         idempotency_key=f"discovery_query:{public_id}",
         max_attempts=settings.worker_max_job_attempts,
         correlation_id=request.headers.get("X-Request-ID"),

@@ -13,6 +13,7 @@ from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.scheduler import DiscoveryService
 from app.domain_registry.service import DomainRegistryService
 from app.extraction.service import EntityExtractionService
+from app.pipeline.service import LeadPipelineService
 from app.scoring.service import LeadScoringService
 from app.workers.queue import RedisJobQueue
 
@@ -65,6 +66,13 @@ def get_lead_scoring_service(
     db: Session = Depends(get_db),
 ) -> LeadScoringService:
     return LeadScoringService(db=db)
+
+
+def get_lead_pipeline_service(
+    db: Session = Depends(get_db),
+    http_client: SafeHttpClient = Depends(get_safe_http_client),
+) -> LeadPipelineService:
+    return LeadPipelineService(db=db, http_client=http_client)
 
 
 async def get_redis_client() -> AsyncGenerator[Redis, None]:

@@ -1,6 +1,7 @@
+from typing import Literal
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel
 
 from app.api.deps import get_job_queue, get_lead_scoring_service
@@ -19,6 +20,47 @@ router = APIRouter(prefix="/scoring", tags=["scoring"])
 class ScoringEnqueueResponse(BaseModel):
     job: JobRecord
     created: bool
+
+
+@router.get("/leads/export")
+def export_scored_leads_csv(
+    tier: LeadTier | None = Query(default=None),
+    qualified_only: bool = Query(default=True),
+    platform: str | None = Query(default=None, min_length=1, max_length=64),
+    delimiter: Literal[",", ";"] = Query(default=","),
+    limit: int = Query(default=500, ge=1, le=5000),
+    service: LeadScoringService = Depends(get_lead_scoring_service),
+) -> Response:
+    csv_content = service.export_leads_csv(
+        tier=tier,
+        qualified_only=qualified_only,
+        platform=platform,
+        delimiter=delimiter,
+        limit=limit,
+    )
+    return Response(
+        content=csv_content,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="qualified_leads.csv"'},
+    )
+
+
+@router.get("/leads", response_model=LeadListResponse)
+def list_scored_leads(
+    tier: LeadTier | None = Query(default=None),
+    qualified_only: bool = Query(default=False),
+    platform: str | None = Query(default=None, min_length=1, max_length=64),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    service: LeadScoringService = Depends(get_lead_scoring_service),
+) -> LeadListResponse:
+    return service.list_leads(
+        tier=tier,
+        qualified_only=qualified_only,
+        platform=platform,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.post("/entities/{public_id}/score", response_model=LeadScoreRead)
@@ -66,21 +108,3 @@ def get_entity_score(
         return service.get_score(public_id)
     except ScoringTargetNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-
-
-@router.get("/leads", response_model=LeadListResponse)
-def list_scored_leads(
-    tier: LeadTier | None = Query(default=None),
-    qualified_only: bool = Query(default=False),
-    platform: str | None = Query(default=None, min_length=1, max_length=64),
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
-    service: LeadScoringService = Depends(get_lead_scoring_service),
-) -> LeadListResponse:
-    return service.list_leads(
-        tier=tier,
-        qualified_only=qualified_only,
-        platform=platform,
-        limit=limit,
-        offset=offset,
-    )

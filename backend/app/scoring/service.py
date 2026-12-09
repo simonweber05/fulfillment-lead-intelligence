@@ -1,10 +1,12 @@
 from datetime import datetime, timezone
+from typing import Literal
 import uuid
 
 from sqlalchemy.orm import Session
 
 from app.db.models.intelligence_models import LeadScore
 from app.scoring.engine import ScoringInput, evaluate_icp_score
+from app.scoring.export import LeadExportRow, serialize_leads_to_csv
 from app.scoring.repository import ScoringRepository
 from app.scoring.schemas import (
     LeadListItemRead,
@@ -135,3 +137,45 @@ class LeadScoringService:
             limit=limit,
             offset=offset,
         )
+
+    def export_leads_csv(
+        self,
+        *,
+        tier: LeadTier | None = None,
+        qualified_only: bool = True,
+        platform: str | None = None,
+        delimiter: Literal[",", ";"] = ",",
+        limit: int = 500,
+    ) -> str:
+        rows, _ = self._repo.list_leads(
+            tier=tier,
+            qualified_only=qualified_only,
+            platform=platform,
+            limit=limit,
+            offset=0,
+        )
+        export_rows = [
+            LeadExportRow(
+                tier=score.tier,
+                total_score=score.total_score,
+                registrable_domain=domain.registrable_domain,
+                canonical_url=entity.canonical_url,
+                legal_name=profile.legal_name,
+                legal_form=profile.legal_form,
+                detected_platform=profile.detected_platform,
+                postal_code=profile.postal_code,
+                city=profile.city,
+                country_code=profile.country_code or domain.country_code,
+                contact_emails=list(profile.contact_emails),
+                contact_phones=list(profile.contact_phones),
+                shipping_carriers=list(profile.shipping_carriers),
+                self_fulfillment_hint=bool(
+                    (profile.fulfillment_signals or {}).get("self_fulfillment_hint")
+                ),
+                vat_id=profile.vat_id,
+                score_reasons=list(score.score_reasons),
+                scored_at=score.scored_at,
+            )
+            for score, entity, domain, profile in rows
+        ]
+        return serialize_leads_to_csv(export_rows, delimiter=delimiter)
