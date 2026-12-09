@@ -10,6 +10,7 @@ JobType = Literal[
     "discovery.run_query",
     "discovery.dispatch_due",
     "crawler.crawl_entity",
+    "extraction.extract_entity",
 ]
 
 JobStatus = Literal[

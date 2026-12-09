@@ -10,6 +10,7 @@ from app.crawler.service import WebsiteCrawlerService
 from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.repository import DiscoveryRepository
 from app.discovery.scheduler import DiscoveryService
+from app.extraction.service import EntityExtractionService
 from app.workers.queue import JobMessage, RedisJobQueue
 
 
@@ -101,6 +102,23 @@ async def execute_job(job: JobMessage, ctx: JobExecutionContext) -> dict[str, An
             "crawl_run_public_id": str(crawl_run.public_id),
             "status": crawl_run.status,
             "pages_fetched": crawl_run.pages_fetched,
+        }
+
+    if job.job_type == "extraction.extract_entity":
+        raw_entity_id = job.payload.get("web_entity_public_id")
+        if not raw_entity_id:
+            raise ValueError("Job-Payload fehlt 'web_entity_public_id'.")
+        entity_public_id = uuid.UUID(str(raw_entity_id))
+
+        with ctx.session_factory() as db:
+            extractor = EntityExtractionService(db=db)
+            profile = extractor.extract_for_web_entity(entity_public_id)
+
+        return {
+            "profile_public_id": str(profile.public_id),
+            "is_ecommerce_shop": profile.is_ecommerce_shop,
+            "detected_platform": profile.detected_platform,
+            "evidence_count": len(profile.evidences),
         }
 
     raise ValueError(f"Unbekannter Job-Typ: {job.job_type}")

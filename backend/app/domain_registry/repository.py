@@ -61,6 +61,11 @@ class DomainRegistryRepository:
         norm: NormalizationResult,
         seen_at: datetime,
     ) -> UpsertedRegistryRecords:
+        self._db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(lower(:registrable_domain)))"),
+            {"registrable_domain": norm.registrable_domain},
+        )
+
         domain_row = self._db.execute(
             text(
                 """

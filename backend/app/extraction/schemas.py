@@ -1,0 +1,46 @@
+from datetime import datetime
+from decimal import Decimal
+import uuid
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ExtractionEvidenceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    public_id: uuid.UUID
+    signal_category: str
+    signal_key: str
+    signal_value: str
+    confidence: Decimal
+    source_url: str
+    page_category: str
+    evidence_snippet: str
+
+
+class EntityProfileRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    public_id: uuid.UUID
+    web_entity_public_id: uuid.UUID
+    is_ecommerce_shop: bool
+    shop_confidence: Decimal
+    detected_platform: str | None
+    platform_confidence: Decimal
+    is_german_relevant: bool
+    legal_name: str | None
+    legal_form: str | None
+    vat_id: str | None
+    registration_court: str | None
+    registration_number: str | None
+    contact_emails: list[str]
+    contact_phones: list[str]
+    street_address: str | None
+    postal_code: str | None
+    city: str | None
+    country_code: str | None
+    shipping_carriers: list[str]
+    fulfillment_signals: dict[str, object]
+    estimated_sku_bucket: str
+    extracted_at: datetime
+    evidences: list[ExtractionEvidenceRead] = Field(default_factory=list)

@@ -12,6 +12,7 @@ from app.discovery.providers import DataForSEOAdapter
 from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.scheduler import DiscoveryService
 from app.domain_registry.service import DomainRegistryService
+from app.extraction.service import EntityExtractionService
 from app.workers.queue import RedisJobQueue
 
 
@@ -51,6 +52,12 @@ def get_website_crawler_service(
     http_client: SafeHttpClient = Depends(get_safe_http_client),
 ) -> WebsiteCrawlerService:
     return WebsiteCrawlerService(db=db, http_client=http_client)
+
+
+def get_entity_extraction_service(
+    db: Session = Depends(get_db),
+) -> EntityExtractionService:
+    return EntityExtractionService(db=db)
 
 
 async def get_redis_client() -> AsyncGenerator[Redis, None]:
