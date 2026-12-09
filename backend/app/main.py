@@ -8,6 +8,7 @@ from app.api.health import router as health_router
 from app.api.v1.router import api_v1_router
 from app.core.config import settings
 from app.core.logging import configure_logging, request_id_ctx
+from app.web.router import router as web_router
 
 configure_logging(settings.log_level)
 logger = logging.getLogger("fli.api")
@@ -36,6 +37,7 @@ def create_app() -> FastAPI:
 
     application.include_router(health_router)
     application.include_router(api_v1_router)
+    application.include_router(web_router)
     return application
 
 

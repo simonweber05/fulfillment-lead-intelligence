@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fulfillment Lead Intelligence – Lead-Review & Pipeline Dashboard</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-muted: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success-bg: #dcfce7;
+      --success-text: #166534;
+      --info-bg: #dbeafe;
+      --info-text: #1e40af;
+      --warn-bg: #fef3c7;
+      --warn-text: #92400e;
+      --danger-bg: #fee2e2;
+      --danger-text: #991b1b;
+      --neutral-bg: #e2e8f0;
+      --neutral-text: #334155;
+      --radius: 10px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    header {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 16px 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    header p {
+      margin: 2px 0 0;
+      font-size: 0.85rem;
+      color: #94a3b8;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .header-actions a,
+    .header-actions button {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      padding: 7px 12px;
+      font-size: 0.85rem;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .header-actions a:hover,
+    .header-actions button:hover {
+      background: #334155;
+    }
+
+    main {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 22px 24px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .toast {
+      display: none;
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+
+    .toast.visible {
+      display: block;
+    }
+
+    .toast.success {
+      background: var(--success-bg);
+      color: var(--success-text);
+      border: 1px solid #86efac;
+    }
+
+    .toast.error {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+      border: 1px solid #fca5a5;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 16px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .kpi-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .kpi-value {
+      font-size: 1.75rem;
+      font-weight: 700;
+      margin: 6px 0 4px;
+    }
+
+    .kpi-sub {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .platform-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .pill {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 0.8rem;
+      color: var(--text);
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    input[type="text"],
+    select {
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      font-size: 0.88rem;
+      background: #fff;
+      color: var(--text);
+      min-width: 145px;
+    }
+
+    .checkbox-inline {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.86rem;
+      color: var(--text);
+      padding: 8px 4px;
+      cursor: pointer;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 7px;
+      padding: 8px 14px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
+    }
+
+    .btn-secondary {
+      background: #f1f5f9;
+      color: var(--text);
+      border: 1px solid #cbd5e1;
+    }
+
+    .btn-secondary:hover {
+      background: #e2e8f0;
+    }
+
+    .btn-danger {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+      border: 1px solid #fecaca;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+    }
+
+    .btn-danger:hover {
+      background: #fecaca;
+    }
+
+    .btn-sm {
+      padding: 5px 10px;
+      font-size: 0.78rem;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin-top: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      background: var(--surface-muted);
+    }
+
+    tbody tr:hover {
+      background: #f8fafc;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+    }
+
+    .tier-A { background: var(--success-bg); color: var(--success-text); }
+    .tier-B { background: var(--info-bg); color: var(--info-text); }
+    .tier-C { background: var(--warn-bg); color: var(--warn-text); }
+    .tier-D { background: var(--neutral-bg); color: var(--neutral-text); }
+    .tier-disqualified { background: var(--danger-bg); color: var(--danger-text); }
+
+    .muted {
+      color: var(--text-muted);
+      font-size: 0.8rem;
+    }
+
+    .actions-cell {
+      display: flex;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    /* Inspector Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      justify-content: flex-end;
+      z-index: 50;
+    }
+
+    .drawer-backdrop.open {
+      display: flex;
+    }
+
+    .drawer {
+      background: var(--surface);
+      width: min(680px, 100vw);
+      height: 100vh;
+      overflow-y: auto;
+      padding: 22px 24px 36px;
+      box-shadow: -8px 0 24px rgba(15, 23, 42, 0.16);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .drawer-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+
+    .drawer-head h2 {
+      margin: 0;
+      font-size: 1.15rem;
+    }
+
+    .dim-row {
+      display: grid;
+      grid-template-columns: 185px 1fr 56px;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      font-size: 0.84rem;
+    }
+
+    .dim-bar-track {
+      height: 9px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .dim-bar-fill {
+      height: 100%;
+      background: var(--primary);
+      border-radius: 999px;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 0.84rem;
+    }
+
+    .reason-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .reason-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      font-size: 0.84rem;
+    }
+
+    .evidence-card {
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 9px 11px;
+      margin-bottom: 8px;
+      font-size: 0.82rem;
+    }
+
+    .evidence-snippet {
+      margin: 5px 0 4px;
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      background: var(--surface-muted);
+      padding: 6px 8px;
+      border-radius: 5px;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Fulfillment Lead Intelligence</h1>
+      <p>B2B E-Commerce Lead-Review, Evidenz-Inspektor &amp; Pipeline-Steuerung</p>
+    </div>
+    <div class="header-actions">
+      <a href="/docs" target="_blank" rel="noopener noreferrer">OpenAPI /docs</a>
+      <a href="/health/ready" target="_blank" rel="noopener noreferrer">Health</a>
+      <button type="button" id="btn-refresh">Aktualisieren</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="toast" class="toast" role="status"></div>
+
+    <!-- KPI Cards -->
+    <section class="kpi-grid" aria-label="Funnel KPIs">
+      <div class="kpi-card">
+        <div class="kpi-label">Entdeckte Domains</div>
+        <div class="kpi-value" id="kpi-domains-total">–</div>
+        <div class="kpi-sub" id="kpi-domains-sub">Aktiv: – · Gesperrt: – · Unerreichbar: –</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Erkannte E-Commerce-Shops</div>
+        <div class="kpi-value" id="kpi-shops-detected">–</div>
+        <div class="kpi-sub" id="kpi-shops-sub">Gecrawlt: – · Profiliert: –</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Qualifizierte A/B-Leads</div>
+        <div class="kpi-value" id="kpi-qualified-total">–</div>
+        <div class="kpi-sub" id="kpi-tiers-sub">A: – · B: – · C: – · D: – · Disq.: –</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Discovery-Kosten &amp; CPQL</div>
+        <div class="kpi-value" id="kpi-total-cost">–</div>
+        <div class="kpi-sub" id="kpi-cpql-sub">Läufe: – · CPQL: –</div>
+      </div>
+    </section>
+
+    <!-- Top Platforms + Pipeline Control -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Pipeline-Steuerung &amp; Discovery</h2>
+        <button type="button" class="btn btn-secondary" id="btn-batch-enrich">
+          Batch Enrich Unanalyzed
+        </button>
+      </div>
+
+      <form id="discovery-form" class="controls-row">
+        <div class="field">
+          <label for="q-category">Kategorie</label>
+          <input type="text" id="q-category" placeholder="z. B. Naturkerzen" required />
+        </div>
+        <div class="field">
+          <label for="q-region">Region</label>
+          <input type="text" id="q-region" placeholder="z. B. Speyer" />
+        </div>
+        <div class="field">
+          <label for="q-intent">Intent</label>
+          <input type="text" id="q-intent" value="Onlineshop" />
+        </div>
+        <div class="field">
+          <label for="q-provider">Provider</label>
+          <select id="q-provider">
+            <option value="dataforseo">dataforseo</option>
+            <option value="mock">mock</option>
+          </select>
+        </div>
+        <label class="checkbox-inline">
+          <input type="checkbox" id="q-auto-enrich" checked />
+          Auto-Enrich (Crawl → Extract → Score)
+        </label>
+        <button type="submit" class="btn btn-primary">Discovery anlegen &amp; einreihen</button>
+      </form>
+
+      <div style="margin-top: 14px;">
+        <span class="muted"><strong>Top erkannte Shopsysteme:</strong></span>
+        <div id="top-platforms" class="platform-pills">
+          <span class="muted">Noch keine Plattformdaten vorhanden.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Lead Table & Filter -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Bewertete Leads (<span id="leads-count">0</span>)</h2>
+        <div class="controls-row">
+          <div class="field">
+            <label for="filter-tier">Tier</label>
+            <select id="filter-tier">
+              <option value="">Alle Tiers</option>
+              <option value="A">Tier A (&ge; 75)</option>
+              <option value="B">Tier B (&ge; 60)</option>
+              <option value="C">Tier C (&ge; 40)</option>
+              <option value="D">Tier D (&lt; 40)</option>
+              <option value="disqualified">Disqualified</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filter-platform">Plattform</label>
+            <input type="text" id="filter-platform" placeholder="z. B. shopify" />
+          </div>
+          <label class="checkbox-inline">
+            <input type="checkbox" id="filter-qualified" />
+            Nur Qualifizierte (A/B)
+          </label>
+          <div class="field">
+            <label for="export-delimiter">CSV-Trennzeichen</label>
+            <select id="export-delimiter" style="min-width: 90px;">
+              <option value=",">Komma (,)</option>
+              <option value=";">Semikolon (;)</option>
+            </select>
+          </div>
+          <a id="btn-export-csv" class="btn btn-primary" href="/api/v1/scoring/leads/export">
+            qualified_leads.csv
+          </a>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tier</th>
+              <th>Score</th>
+              <th>Domain &amp; Unternehmen</th>
+              <th>Plattform</th>
+              <th>Standort</th>
+              <th>Carrier</th>
+              <th>Kontakt</th>
+              <th>Aktionen</th>
+            </tr>
+          </thead>
+          <tbody id="leads-tbody">
+            <tr>
+              <td colspan="8" class="muted">Lade Leads…</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Evidence & Score Inspector Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true">
+    <aside class="drawer" role="dialog" aria-label="Lead-Details und Evidenzen">
+      <div class="drawer-head">
+        <div>
+          <h2 id="drawer-title">Lead-Inspektor</h2>
+          <div id="drawer-subtitle" class="muted"></div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-close-drawer">Schließen</button>
+      </div>
+      <div id="drawer-content"></div>
+    </aside>
+  </div>
+
+  <script>
+    const DIMENSION_MAX = {
+      shop_fit: 25,
+      platform_fit: 20,
+      geo_legal_fit: 20,
+      fulfillment_need: 25,
+      reachability_data_quality: 10,
+    };
+
+    function escapeHtml(value) {
+      if (value === null || value === undefined) return "";
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function showToast(message, type = "success") {
+      const el = document.getElementById("toast");
+      el.textContent = message;
+      el.className = `toast visible ${type}`;
+      setTimeout(() => {
+        el.classList.remove("visible");
+      }, 6000);
+    }
+
+    async function fetchJson(url, options = {}) {
+      const resp = await fetch(url, options);
+      const text = await resp.text();
+      const data = text ? JSON.parse(text) : null;
+      if (!resp.ok) {
+        const detail = data && data.detail ? data.detail : `HTTP ${resp.status}`;
+        throw new Error(detail);
+      }
+      return data;
+    }
+
+    async function loadOverview() {
+      const data = await fetchJson("/api/v1/analytics/overview");
+      document.getElementById("kpi-domains-total").textContent = data.domains_total;
+      document.getElementById("kpi-domains-sub").textContent =
+        `Aktiv: ${data.domains_active} · Gesperrt: ${data.domains_excluded} · Unerreichbar: ${data.domains_unreachable}`;
+
+      document.getElementById("kpi-shops-detected").textContent = data.shops_detected;
+      document.getElementById("kpi-shops-sub").textContent =
+        `Gecrawlt: ${data.entities_crawled} · Profiliert: ${data.entities_profiled}`;
+
+      document.getElementById("kpi-qualified-total").textContent = data.qualified_leads_total;
+      const t = data.leads_by_tier || {};
+      document.getElementById("kpi-tiers-sub").textContent =
+        `A: ${t.A ?? 0} · B: ${t.B ?? 0} · C: ${t.C ?? 0} · D: ${t.D ?? 0} · Disq.: ${t.disqualified ?? 0}`;
+
+      document.getElementById("kpi-total-cost").textContent =
+        `$${Number(data.discovery_total_cost_usd || 0).toFixed(4)}`;
+      const cpql = data.cost_per_qualified_lead !== null
+        ? `$${Number(data.cost_per_qualified_lead).toFixed(4)}`
+        : "–";
+      document.getElementById("kpi-cpql-sub").textContent =
+        `Läufe: ${data.discovery_runs_total} · CPQL: ${cpql}`;
+
+      const platformsEl = document.getElementById("top-platforms");
+      if (!data.top_platforms || data.top_platforms.length === 0) {
+        platformsEl.innerHTML = '<span class="muted">Noch keine Plattformdaten vorhanden.</span>';
+      } else {
+        platformsEl.innerHTML = data.top_platforms
+          .map((p) => `<span class="pill"><strong>${escapeHtml(p.platform)}</strong> (${p.count})</span>`)
+          .join("");
+      }
+    }
+
+    function updateExportLink() {
+      const params = new URLSearchParams();
+      const tier = document.getElementById("filter-tier").value;
+      const platform = document.getElementById("filter-platform").value.trim();
+      const qualifiedOnly = document.getElementById("filter-qualified").checked;
+      const delimiter = document.getElementById("export-delimiter").value;
+
+      if (tier) params.set("tier", tier);
+      if (platform) params.set("platform", platform);
+      params.set("qualified_only", qualifiedOnly ? "true" : "false");
+      params.set("delimiter", delimiter);
+
+      document.getElementById("btn-export-csv").href =
+        `/api/v1/scoring/leads/export?${params.toString()}`;
+    }
+
+    async function loadLeads() {
+      updateExportLink();
+      const params = new URLSearchParams();
+      const tier = document.getElementById("filter-tier").value;
+      const platform = document.getElementById("filter-platform").value.trim();
+      const qualifiedOnly = document.getElementById("filter-qualified").checked;
+
+      if (tier) params.set("tier", tier);
+      if (platform) params.set("platform", platform);
+      if (qualifiedOnly) params.set("qualified_only", "true");
+      params.set("limit", "100");
+
+      const data = await fetchJson(`/api/v1/scoring/leads?${params.toString()}`);
+      document.getElementById("leads-count").textContent = data.total;
+      const tbody = document.getElementById("leads-tbody");
+
+      if (!data.items || data.items.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="muted">Keine bewerteten Leads für die aktuelle Auswahl.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = data.items
+        .map((lead) => {
+          const loc = [lead.postal_code, lead.city].filter(Boolean).join(" ") || "–";
+          const carriers = (lead.shipping_carriers || []).join(", ") || "–";
+          const email = (lead.contact_emails && lead.contact_emails[0]) || "–";
+          return `
+            <tr>
+              <td><span class="badge tier-${escapeHtml(lead.tier)}">${escapeHtml(lead.tier)}</span></td>
+              <td><strong>${escapeHtml(Number(lead.total_score).toFixed(2))}</strong></td>
+              <td>
+                <div><strong>${escapeHtml(lead.registrable_domain)}</strong></div>
+                <div class="muted">${escapeHtml(lead.legal_name || "Unbekannte Firma")}</div>
+              </td>
+              <td>${escapeHtml(lead.detected_platform || "unbekannt")}</td>
+              <td>${escapeHtml(loc)}</td>
+              <td>${escapeHtml(carriers)}</td>
+              <td>${escapeHtml(email)}</td>
+              <td class="actions-cell">
+                <button type="button" class="btn btn-secondary btn-sm btn-inspect"
+                  data-entity-id="${escapeHtml(lead.web_entity_public_id)}"
+                  data-domain="${escapeHtml(lead.registrable_domain)}">
+                  Details
+                </button>
+                <button type="button" class="btn btn-danger btn-exclude"
+                  data-domain-id="${escapeHtml(lead.domain_public_id)}"
+                  data-entity-id="${escapeHtml(lead.web_entity_public_id)}"
+                  data-domain="${escapeHtml(lead.registrable_domain)}">
+                  Sperren
+                </button>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    async function inspectLead(entityId, domainName) {
+      const backdrop = document.getElementById("drawer-backdrop");
+      const content = document.getElementById("drawer-content");
+      document.getElementById("drawer-title").textContent = domainName;
+      document.getElementById("drawer-subtitle").textContent = `WebEntity: ${entityId}`;
+      content.innerHTML = '<p class="muted">Lade Score-Details und Extraktions-Evidenzen…</p>';
+      backdrop.classList.add("open");
+      backdrop.setAttribute("aria-hidden", "false");
+
+      try {
+        const [score, profile] = await Promise.all([
+          fetchJson(`/api/v1/scoring/entities/${entityId}/score`),
+          fetchJson(`/api/v1/extraction/entities/${entityId}/profile`),
+        ]);
+
+        const dimBars = Object.entries(DIMENSION_MAX)
+          .map(([key, maxVal]) => {
+            const val = Number((score.dimension_scores || {})[key] || 0);
+            const pct = Math.max(0, Math.min(100, (val / maxVal) * 100));
+            return `
+              <div class="dim-row">
+                <span>${escapeHtml(key)}</span>
+                <div class="dim-bar-track"><div class="dim-bar-fill" style="width:${pct}%"></div></div>
+                <strong>${val.toFixed(1)} / ${maxVal}</strong>
+              </div>
+            `;
+          })
+          .join("");
+
+        const reasonsHtml = (score.score_reasons || [])
+          .map(
+            (r) => `
+              <li class="reason-item">
+                <div>
+                  <strong>[${escapeHtml(r.dimension)}]</strong> ${escapeHtml(r.reason)}
+                </div>
+                <strong>${r.points >= 0 ? "+" : ""}${Number(r.points).toFixed(1)}</strong>
+              </li>
+            `
+          )
+          .join("");
+
+        const disqHtml =
+          score.disqualification_reasons && score.disqualification_reasons.length > 0
+            ? `<div class="toast visible error">Disqualifiziert: ${escapeHtml(score.disqualification_reasons.join(", "))}</div>`
+            : "";
+
+        const evidencesHtml = (profile.evidences || [])
+          .map(
+            (ev) => `
+              <div class="evidence-card">
+                <div>
+                  <span class="badge tier-B">${escapeHtml(ev.signal_category)}</span>
+                  <strong>${escapeHtml(ev.signal_key)}</strong>: ${escapeHtml(ev.signal_value)}
+                  <span class="muted">(${escapeHtml(ev.confidence)})</span>
+                </div>
+                <div class="evidence-snippet">${escapeHtml(ev.evidence_snippet)}</div>
+                <div class="muted">
+                  Seite (${escapeHtml(ev.page_category)}):
+                  <a href="${escapeHtml(ev.source_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ev.source_url)}</a>
+                </div>
+              </div>
+            `
+          )
+          .join("");
+
+        content.innerHTML = `
+          ${disqHtml}
+          <div>
+            <h3>ICP-Score: <span class="badge tier-${escapeHtml(score.tier)}">Tier ${escapeHtml(score.tier)}</span> (${escapeHtml(Number(score.total_score).toFixed(2))} / 100)</h3>
+            ${dimBars}
+          </div>
+          <div>
+            <h3>Begründungen (${(score.score_reasons || []).length})</h3>
+            <ul class="reason-list">${reasonsHtml || '<li class="muted">Keine Begründungen.</li>'}</ul>
+          </div>
+          <div>
+            <h3>Unternehmens- &amp; Fulfillment-Profil</h3>
+            <div class="meta-grid">
+              <div><strong>Firma:</strong> ${escapeHtml(profile.legal_name || "–")}</div>
+              <div><strong>Rechtsform:</strong> ${escapeHtml(profile.legal_form || "–")}</div>
+              <div><strong>USt-IdNr.:</strong> ${escapeHtml(profile.vat_id || "–")}</div>
+              <div><strong>Register:</strong> ${escapeHtml([profile.registration_court, profile.registration_number].filter(Boolean).join(", ") || "–")}</div>
+              <div><strong>Adresse:</strong> ${escapeHtml([profile.postal_code, profile.city, profile.country_code].filter(Boolean).join(" ") || "–")}</div>
+              <div><strong>SKU-Bucket:</strong> ${escapeHtml(profile.estimated_sku_bucket || "unknown")}</div>
+              <div><strong>E-Mails:</strong> ${escapeHtml((profile.contact_emails || []).join(", ") || "–")}</div>
+              <div><strong>Telefon:</strong> ${escapeHtml((profile.contact_phones || []).join(", ") || "–")}</div>
+              <div><strong>Carrier:</strong> ${escapeHtml((profile.shipping_carriers || []).join(", ") || "–")}</div>
+              <div><strong>Fulfillment-Signale:</strong> ${escapeHtml(JSON.stringify(profile.fulfillment_signals || {}))}</div>
+            </div>
+          </div>
+          <div>
+            <h3>Extraktions-Evidenzen (${(profile.evidences || []).length})</h3>
+            ${evidencesHtml || '<p class="muted">Keine Evidenzen vorhanden.</p>'}
+          </div>
+        `;
+      } catch (err) {
+        content.innerHTML = `<div class="toast visible error">Fehler beim Laden: ${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    async function excludeDomain(domainId, entityId, domainName) {
+      try {
+        await fetchJson(`/api/v1/domains/${domainId}/exclusions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            scope: "all",
+            reason_code: "manual_dashboard_exclusion",
+            reason_text: "Manuell im Lead-Review-Dashboard gesperrt",
+            created_by: "dashboard_user",
+          }),
+        });
+        await fetchJson(`/api/v1/scoring/entities/${entityId}/score`, { method: "POST" });
+        showToast(`Domain ${domainName} wurde gesperrt und disqualifiziert.`);
+        await refreshAll();
+      } catch (err) {
+        showToast(`Sperre fehlgeschlagen: ${err.message}`, "error");
+      }
+    }
+
+    async function refreshAll() {
+      try {
+        await Promise.all([loadOverview(), loadLeads()]);
+      } catch (err) {
+        showToast(`Fehler beim Aktualisieren: ${err.message}`, "error");
+      }
+    }
+
+    document.getElementById("btn-refresh").addEventListener("click", refreshAll);
+    document.getElementById("filter-tier").addEventListener("change", loadLeads);
+    document.getElementById("filter-qualified").addEventListener("change", loadLeads);
+    document.getElementById("export-delimiter").addEventListener("change", updateExportLink);
+    document.getElementById("filter-platform").addEventListener("input", () => {
+      clearTimeout(window.__platformFilterTimer);
+      window.__platformFilterTimer = setTimeout(loadLeads, 250);
+    });
+
+    document.getElementById("leads-tbody").addEventListener("click", (event) => {
+      const inspectBtn = event.target.closest(".btn-inspect");
+      if (inspectBtn) {
+        inspectLead(inspectBtn.dataset.entityId, inspectBtn.dataset.domain);
+        return;
+      }
+      const excludeBtn = event.target.closest(".btn-exclude");
+      if (excludeBtn) {
+        excludeDomain(
+          excludeBtn.dataset.domainId,
+          excludeBtn.dataset.entityId,
+          excludeBtn.dataset.domain
+        );
+      }
+    });
+
+    document.getElementById("btn-close-drawer").addEventListener("click", () => {
+      const backdrop = document.getElementById("drawer-backdrop");
+      backdrop.classList.remove("open");
+      backdrop.setAttribute("aria-hidden", "true");
+    });
+
+    document.getElementById("drawer-backdrop").addEventListener("click", (event) => {
+      if (event.target.id === "drawer-backdrop") {
+        event.target.classList.remove("open");
+        event.target.setAttribute("aria-hidden", "true");
+      }
+    });
+
+    document.getElementById("discovery-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const category = document.getElementById("q-category").value.trim();
+      const region = document.getElementById("q-region").value.trim() || null;
+      const intent = document.getElementById("q-intent").value.trim() || "Onlineshop";
+      const providerCode = document.getElementById("q-provider").value;
+      const autoEnrich = document.getElementById("q-auto-enrich").checked;
+
+      try {
+        const created = await fetchJson("/api/v1/discovery/queries", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider_code: providerCode,
+            category,
+            region,
+            intent,
+          }),
+        });
+        const queryId = created.query.public_id;
+        const enq = await fetchJson(`/api/v1/discovery/queries/${queryId}/enqueue`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ depth: 10, auto_enrich: autoEnrich }),
+        });
+        showToast(
+          `Discovery-Query "${created.query.query_text}" eingereiht (Job ${enq.job.job_id}, auto_enrich=${autoEnrich}).`
+        );
+        await refreshAll();
+      } catch (err) {
+        showToast(`Discovery fehlgeschlagen: ${err.message}`, "error");
+      }
+    });
+
+    document.getElementById("btn-batch-enrich").addEventListener("click", async () => {
+      try {
+        const res = await fetchJson("/api/v1/pipeline/batch/enqueue-unanalyzed?limit=25&max_subpages=3", {
+          method: "POST",
+        });
+        showToast(
+          `Batch Enrich gestartet: ${res.enqueued_count} neue Jobs eingereiht (${res.already_queued_count} bereits in Queue).`
+        );
+        await refreshAll();
+      } catch (err) {
+        showToast(`Batch Enrich fehlgeschlagen: ${err.message}`, "error");
+      }
+    });
+
+    refreshAll();
+  </script>
+</body>
+</html>
