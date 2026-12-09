@@ -196,11 +196,23 @@ class DomainDiscovery(Base):
         BigInteger,
         ForeignKey("registry.domain_urls.id", ondelete="SET NULL"),
     )
+    discovery_run_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("registry.discovery_runs.id", ondelete="SET NULL"),
+    )
     provider_id: Mapped[int] = mapped_column(
         SmallInteger,
         ForeignKey("registry.discovery_providers.id"),
         nullable=False,
     )
+    query_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("registry.discovery_queries.id"),
+    )
+    result_position: Mapped[int | None] = mapped_column(Integer)
+    result_page: Mapped[int | None] = mapped_column(Integer)
+    result_title: Mapped[str | None] = mapped_column(Text)
+    result_snippet: Mapped[str | None] = mapped_column(Text)
     source_reference: Mapped[str | None] = mapped_column(Text)
     source_metadata: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     discovered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
