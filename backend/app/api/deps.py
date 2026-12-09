@@ -1,4 +1,7 @@
+from collections.abc import AsyncGenerator
+
 from fastapi import Depends
+from redis.asyncio import Redis, from_url as redis_from_url
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -7,6 +10,7 @@ from app.discovery.providers import DataForSEOAdapter
 from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.scheduler import DiscoveryService
 from app.domain_registry.service import DomainRegistryService
+from app.workers.queue import RedisJobQueue
 
 
 def get_domain_registry_service(
@@ -34,3 +38,22 @@ def get_discovery_service(
     provider_registry: DiscoveryProviderRegistry = Depends(get_discovery_provider_registry),
 ) -> DiscoveryService:
     return DiscoveryService(db=db, provider_registry=provider_registry)
+
+
+async def get_redis_client() -> AsyncGenerator[Redis, None]:
+    client = redis_from_url(settings.redis_url, decode_responses=True)
+    try:
+        yield client
+    finally:
+        await client.aclose()
+
+
+def get_queue_namespace() -> str:
+    return "fli"
+
+
+def get_job_queue(
+    redis_client: Redis = Depends(get_redis_client),
+    namespace: str = Depends(get_queue_namespace),
+) -> RedisJobQueue:
+    return RedisJobQueue(redis_client, namespace=namespace)

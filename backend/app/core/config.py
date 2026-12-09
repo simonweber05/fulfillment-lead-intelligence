@@ -18,6 +18,11 @@ class Settings(BaseSettings):
     db_max_overflow: int = 10
     db_pool_timeout: int = 5
 
+    redis_url: str = "redis://redis:6379/0"
+    worker_poll_timeout_seconds: int = 2
+    worker_scheduler_interval_seconds: int = 30
+    worker_max_job_attempts: int = 3
+
     dataforseo_base_url: str = "https://api.dataforseo.com"
     dataforseo_login: str | None = None
     dataforseo_password: str | None = None

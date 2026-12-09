@@ -1,0 +1,80 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+import uuid
+
+from sqlalchemy.orm import Session
+
+from app.discovery.registry import DiscoveryProviderRegistry
+from app.discovery.repository import DiscoveryRepository
+from app.discovery.scheduler import DiscoveryService
+from app.workers.queue import JobMessage, RedisJobQueue
+
+
+class RetryableJobError(Exception):
+    """Signalisiert einen temporären Fehler, der über die Queue wiederholt werden soll."""
+
+
+@dataclass
+class JobExecutionContext:
+    session_factory: Callable[[], Session]
+    provider_registry: DiscoveryProviderRegistry
+    queue: RedisJobQueue
+    max_job_attempts: int = 3
+
+
+async def execute_job(job: JobMessage, ctx: JobExecutionContext) -> dict[str, Any]:
+    if job.job_type == "discovery.run_query":
+        raw_query_id = job.payload.get("query_public_id")
+        if not raw_query_id:
+            raise ValueError("Job-Payload fehlt 'query_public_id'.")
+        query_public_id = uuid.UUID(str(raw_query_id))
+        depth = int(job.payload.get("depth", 10))
+
+        with ctx.session_factory() as db:
+            service = DiscoveryService(db=db, provider_registry=ctx.provider_registry)
+            run = await service.run_query(query_public_id, depth=depth)
+
+        if run.status == "failed":
+            details = run.error_details or {}
+            message = str(details.get("message", "Discovery-Lauf fehlgeschlagen"))
+            if details.get("retryable"):
+                raise RetryableJobError(message)
+            raise RuntimeError(message)
+
+        return {
+            "run_public_id": str(run.public_id),
+            "status": run.status,
+            "unique_domains_found": run.unique_domains_found,
+            "new_domains_created": run.new_domains_created,
+        }
+
+    if job.job_type == "discovery.dispatch_due":
+        limit = int(job.payload.get("limit", 10))
+        depth = int(job.payload.get("depth", 10))
+
+        with ctx.session_factory() as db:
+            repo = DiscoveryRepository(db)
+            claimed = repo.claim_due_queries(limit=limit)
+            claimed_ids = [q.public_id for q in claimed]
+            db.commit()
+
+        enqueued_job_ids: list[str] = []
+        for q_id in claimed_ids:
+            record, created = await ctx.queue.enqueue(
+                "discovery.run_query",
+                {"query_public_id": str(q_id), "depth": depth},
+                idempotency_key=f"discovery_query:{q_id}",
+                max_attempts=ctx.max_job_attempts,
+                correlation_id=job.correlation_id,
+            )
+            if created:
+                enqueued_job_ids.append(str(record.job_id))
+
+        return {
+            "claimed_queries": len(claimed_ids),
+            "enqueued_jobs": len(enqueued_job_ids),
+            "job_ids": enqueued_job_ids,
+        }
+
+    raise ValueError(f"Unbekannter Job-Typ: {job.job_type}")
