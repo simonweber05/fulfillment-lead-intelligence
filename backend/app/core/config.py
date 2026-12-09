@@ -18,5 +18,11 @@ class Settings(BaseSettings):
     db_max_overflow: int = 10
     db_pool_timeout: int = 5
 
+    dataforseo_base_url: str = "https://api.dataforseo.com"
+    dataforseo_login: str | None = None
+    dataforseo_password: str | None = None
+    dataforseo_timeout_seconds: float = 15.0
+    dataforseo_max_retries: int = 2
+
 
 settings = Settings()
