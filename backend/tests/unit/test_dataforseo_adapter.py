@@ -392,3 +392,46 @@ def test_dataforseo_marks_task_status_40101_as_retryable() -> None:
         asyncio.run(adapter.search(DiscoveryRequest(query="Sport Speyer Onlineshop")))
 
     assert exc_info.value.retryable is True
+
+
+def test_dataforseo_accepts_partial_results_status_40106() -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "status_code": 20000,
+                "cost": 0.012,
+                "tasks": [
+                    {
+                        "id": "task-40106",
+                        "status_code": 40106,
+                        "status_message": "Task completed with partial results.",
+                        "cost": 0.012,
+                        "result": [
+                            {
+                                "items": [
+                                    {
+                                        "type": "organic",
+                                        "rank_group": 1,
+                                        "rank_absolute": 1,
+                                        "page": 1,
+                                        "domain": "www.duftkerzen-pfalz.de",
+                                        "url": "https://www.duftkerzen-pfalz.de/",
+                                        "title": "Duftkerzen Pfalz",
+                                    }
+                                ]
+                            }
+                        ],
+                    }
+                ],
+            },
+        )
+
+    adapter = _build_adapter(handler, max_retries=0)
+    res = asyncio.run(adapter.search(DiscoveryRequest(query="Duftkerzen Onlineshop", depth=100)))
+
+    assert res.results_received == 1
+    assert res.results[0].url == "https://www.duftkerzen-pfalz.de/"
+    assert res.request_cost == Decimal("0.012000")
+    assert res.raw_metadata["partial"] is True
+    assert res.raw_metadata["task_status_code"] == 40106

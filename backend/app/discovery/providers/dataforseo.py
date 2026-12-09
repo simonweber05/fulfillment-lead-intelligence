@@ -33,6 +33,7 @@ COUNTRY_TO_SE_DOMAIN: dict[str, str] = {
     "CH": "google.ch",
 }
 
+ACCEPTED_TASK_STATUS_CODES: frozenset[int] = frozenset({20000, 40106})
 RETRYABLE_TASK_STATUS_CODES: frozenset[int] = frozenset({40101, 40102})
 
 EXCLUDED_DISCOVERY_DOMAINS: frozenset[str] = frozenset(
@@ -383,7 +384,7 @@ class DataForSEOAdapter(DiscoveryProvider):
             )
 
         task_status = task.get("status_code")
-        if task_status != 20000:
+        if task_status not in ACCEPTED_TASK_STATUS_CODES:
             task_msg = task.get("status_message", "Task fehlgeschlagen")
             if task_status == 40202:
                 raise DiscoveryRateLimitError(
@@ -457,6 +458,8 @@ class DataForSEOAdapter(DiscoveryProvider):
             results=extracted,
             raw_metadata={
                 "status_code": top_status,
+                "task_status_code": task_status,
+                "partial": task_status == 40106,
                 "tasks_count": len(tasks),
             },
         )

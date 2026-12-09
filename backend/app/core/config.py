@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     worker_poll_timeout_seconds: int = 2
     worker_scheduler_interval_seconds: int = 30
     worker_max_job_attempts: int = 3
+    worker_concurrency: int = 5
 
     dataforseo_base_url: str = "https://api.dataforseo.com"
     dataforseo_login: str | None = None

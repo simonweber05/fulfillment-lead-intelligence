@@ -965,17 +965,17 @@
 
     const PRESET_CATEGORIES = [
       "Naturkosmetik",
-      "Kaffee & Tee",
+      "Kaffee",
+      "Tee",
       "Nahrungsergänzung",
-      "Kerzen & Düfte",
+      "Duftkerzen",
       "Tierbedarf",
       "Feinkost",
-      "Home & Living",
-      "Outdoor & Sport",
-      "Baby & Kind",
-      "Geschenke & Gadgets",
-      "Fashion & Accessoires",
-      "Wein & Spirituosen",
+      "Wohndeko",
+      "Outdoor",
+      "Babybedarf",
+      "Geschenkideen",
+      "Wein",
     ];
 
     const PRESET_INTENTS = [
@@ -1121,7 +1121,7 @@
 
     async function loadQueueStatus() {
       try {
-        const m = await fetchJson("/api/v1/jobs/metrics");
+        const m = await fetchJson("/api/v1/jobs/metrics/summary");
         const active = (m.pending || 0) + (m.processing || 0) + (m.delayed || 0);
         const banner = document.getElementById("queue-banner");
         if (active > 0) {

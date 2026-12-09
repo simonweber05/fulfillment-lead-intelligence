@@ -8,6 +8,7 @@ from app.workers.queue import JobRecord, RedisJobQueue
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 
+@router.get("/metrics")
 @router.get("/metrics/summary")
 async def get_queue_metrics(
     queue: RedisJobQueue = Depends(get_job_queue),
