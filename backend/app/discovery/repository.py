@@ -49,6 +49,7 @@ class DiscoveryRepository:
         priority: int,
         run_interval: timedelta | None,
         cost_currency: str,
+        is_active: bool = True,
     ) -> tuple[DiscoveryQuery, bool]:
         now = datetime.now(timezone.utc)
         insert_stmt = (
@@ -63,10 +64,10 @@ class DiscoveryRepository:
                 language_code=language_code.lower(),
                 location_parameter=location_parameter,
                 search_engine=search_engine.lower(),
-                is_active=True,
+                is_active=is_active,
                 priority=priority,
                 run_interval=run_interval,
-                next_run_at=now,
+                next_run_at=now if is_active else None,
                 cost_currency=cost_currency.upper(),
                 created_at=now,
                 updated_at=now,
@@ -124,6 +125,21 @@ class DiscoveryRepository:
         )
         return list(self._db.execute(stmt).scalars().all())
 
+    def get_queries_by_hashes(
+        self,
+        *,
+        provider_id: int,
+        query_hashes: list[str],
+    ) -> dict[str, DiscoveryQuery]:
+        if not query_hashes:
+            return {}
+        stmt = select(DiscoveryQuery).where(
+            DiscoveryQuery.provider_id == provider_id,
+            DiscoveryQuery.query_hash.in_(query_hashes),
+        )
+        rows = list(self._db.execute(stmt).scalars().all())
+        return {q.query_hash: q for q in rows}
+
     def claim_due_queries(self, *, limit: int = 10) -> list[DiscoveryQuery]:
         """
         Selektiert fällige Queries mit FOR UPDATE SKIP LOCKED und reserviert
@@ -138,7 +154,7 @@ class DiscoveryRepository:
             .where(
                 DiscoveryQuery.is_active.is_(True),
                 (
-                    DiscoveryQuery.next_run_at.is_(None)
+                    (DiscoveryQuery.next_run_at.is_(None) & (DiscoveryQuery.total_runs == 0))
                     | (DiscoveryQuery.next_run_at <= now)
                 ),
             )

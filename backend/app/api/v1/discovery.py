@@ -9,6 +9,9 @@ from app.discovery.registry import ProviderNotRegisteredError
 from app.discovery.repository import DiscoveryQueryNotFoundError
 from app.discovery.scheduler import DiscoveryService
 from app.discovery.schemas import (
+    DiscoveryCampaignLaunchResponse,
+    DiscoveryCampaignPreviewResponse,
+    DiscoveryCampaignRequest,
     DiscoveryQueryBatchCreateRequest,
     DiscoveryQueryBatchCreateResponse,
     DiscoveryQueryCreateRequest,
@@ -144,3 +147,78 @@ async def dispatch_due_discovery_queries(
         correlation_id=request.headers.get("X-Request-ID"),
     )
     return JobEnqueueResponse(job=record, created=created)
+
+
+@router.post("/campaigns/preview", response_model=DiscoveryCampaignPreviewResponse)
+def preview_discovery_campaign(
+    payload: DiscoveryCampaignRequest,
+    service: DiscoveryService = Depends(get_discovery_service),
+) -> DiscoveryCampaignPreviewResponse:
+    try:
+        return service.preview_campaign(payload)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post(
+    "/campaigns/launch",
+    response_model=DiscoveryCampaignLaunchResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def launch_discovery_campaign(
+    payload: DiscoveryCampaignRequest,
+    request: Request,
+    service: DiscoveryService = Depends(get_discovery_service),
+    queue: RedisJobQueue = Depends(get_job_queue),
+) -> DiscoveryCampaignLaunchResponse:
+    try:
+        (
+            queries_to_enqueue,
+            total_combinations,
+            queries_created,
+            already_run_skipped,
+            estimated_cost,
+        ) = service.prepare_campaign_queries(payload)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    job_ids: list[uuid.UUID] = []
+    already_queued_skipped = 0
+    for query in queries_to_enqueue:
+        job_payload: dict[str, object] = {
+            "query_public_id": str(query.public_id),
+            "depth": payload.depth,
+        }
+        if payload.auto_enrich:
+            job_payload["auto_enrich"] = True
+
+        record, created = await queue.enqueue(
+            "discovery.run_query",
+            job_payload,
+            idempotency_key=f"discovery_query:{query.public_id}",
+            max_attempts=settings.worker_max_job_attempts,
+            correlation_id=request.headers.get("X-Request-ID"),
+        )
+        if created:
+            job_ids.append(record.job_id)
+        else:
+            already_queued_skipped += 1
+
+    return DiscoveryCampaignLaunchResponse(
+        provider_code=payload.provider_code.strip().lower(),
+        total_combinations=total_combinations,
+        queries_created=queries_created,
+        queries_enqueued=len(job_ids),
+        already_run_skipped=already_run_skipped,
+        already_queued_skipped=already_queued_skipped,
+        depth=payload.depth,
+        auto_enrich=payload.auto_enrich,
+        estimated_cost_usd=estimated_cost,
+        job_ids=job_ids,
+    )

@@ -6,6 +6,8 @@ from app.discovery.query_engine import (
     build_query_text,
     compute_query_hash,
     compute_query_kpis,
+    estimate_dataforseo_cost_usd,
+    generate_campaign_specs,
     generate_query_combinations,
 )
 
@@ -89,3 +91,21 @@ def test_compute_query_kpis_handles_zero_denominators() -> None:
     assert kpis.cost_per_detected_shop is None
     assert kpis.cost_per_qualified_lead is None
     assert kpis.new_domain_yield_per_100_results is None
+
+
+def test_generate_campaign_specs_supports_nationwide_empty_regions_and_cost_estimation() -> None:
+    nationwide = generate_campaign_specs(
+        categories=["Naturkosmetik", "Kaffee & Tee"],
+        regions=[],
+        intents=["Onlineshop"],
+    )
+    assert [s.query_text for s in nationwide] == [
+        "Naturkosmetik Onlineshop",
+        "Kaffee & Tee Onlineshop",
+    ]
+    assert all(s.region is None for s in nationwide)
+
+    assert estimate_dataforseo_cost_usd(query_count=0, depth=50) == Decimal("0.0000")
+    assert estimate_dataforseo_cost_usd(query_count=1, depth=10) == Decimal("0.0020")
+    assert estimate_dataforseo_cost_usd(query_count=10, depth=50) == Decimal("0.0800")
+    assert estimate_dataforseo_cost_usd(query_count=1, depth=100) == Decimal("0.0155")

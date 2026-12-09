@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fulfillment Lead Intelligence – Lead-Review & Pipeline Dashboard</title>
+  <title>Fulfillment Lead Intelligence – Leads &amp; Shop-Suche</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -14,6 +14,7 @@
       --text-muted: #475569;
       --primary: #2563eb;
       --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
       --success-bg: #dcfce7;
       --success-text: #166534;
       --info-bg: #dbeafe;
@@ -28,9 +29,7 @@
       --shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
     }
 
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
     body {
       margin: 0;
@@ -48,7 +47,7 @@
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 14px;
     }
 
     header h1 {
@@ -60,13 +59,53 @@
 
     header p {
       margin: 2px 0 0;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       color: #94a3b8;
+    }
+
+    .nav-tabs {
+      display: flex;
+      gap: 8px;
+      background: #1e293b;
+      padding: 4px;
+      border-radius: 9px;
+      border: 1px solid #334155;
+    }
+
+    .nav-tab {
+      background: transparent;
+      color: #cbd5e1;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 16px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .nav-tab:hover {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .nav-tab.active {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .nav-count {
+      background: rgba(255, 255, 255, 0.2);
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 0.76rem;
     }
 
     .header-actions {
       display: flex;
-      gap: 10px;
+      gap: 8px;
       align-items: center;
     }
 
@@ -77,7 +116,7 @@
       border: 1px solid #334155;
       border-radius: 7px;
       padding: 7px 12px;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       text-decoration: none;
       cursor: pointer;
     }
@@ -90,10 +129,20 @@
     main {
       max-width: 1440px;
       margin: 0 auto;
-      padding: 22px 24px 48px;
+      padding: 22px 24px 56px;
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 18px;
+    }
+
+    .view-section {
+      display: none;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .view-section.active {
+      display: flex;
     }
 
     .toast {
@@ -104,25 +153,30 @@
       font-weight: 500;
     }
 
-    .toast.visible {
-      display: block;
+    .toast.visible { display: block; }
+    .toast.success { background: var(--success-bg); color: var(--success-text); border: 1px solid #86efac; }
+    .toast.error { background: var(--danger-bg); color: var(--danger-text); border: 1px solid #fca5a5; }
+    .toast.info { background: var(--info-bg); color: var(--info-text); border: 1px solid #93c5fd; }
+
+    .queue-banner {
+      display: none;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e3a8a;
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.88rem;
     }
 
-    .toast.success {
-      background: var(--success-bg);
-      color: var(--success-text);
-      border: 1px solid #86efac;
-    }
-
-    .toast.error {
-      background: var(--danger-bg);
-      color: var(--danger-text);
-      border: 1px solid #fca5a5;
-    }
+    .queue-banner.visible { display: flex; }
 
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
       gap: 16px;
     }
 
@@ -135,7 +189,7 @@
     }
 
     .kpi-label {
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: var(--text-muted);
@@ -145,7 +199,7 @@
     .kpi-value {
       font-size: 1.75rem;
       font-weight: 700;
-      margin: 6px 0 4px;
+      margin: 5px 0 3px;
     }
 
     .kpi-sub {
@@ -157,7 +211,7 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 18px 20px;
+      padding: 20px 22px;
       box-shadow: var(--shadow);
     }
 
@@ -172,8 +226,127 @@
 
     .panel-title {
       margin: 0;
-      font-size: 1rem;
+      font-size: 1.02rem;
       font-weight: 700;
+    }
+
+    .info-callout {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      border-radius: 8px;
+      padding: 12px 15px;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .campaign-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .campaign-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .preset-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .chip-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .chip {
+      border: 1px solid #cbd5e1;
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: 0.83rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+
+    .chip:hover {
+      border-color: var(--primary);
+    }
+
+    .chip.selected {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .preview-box {
+      background: #0f172a;
+      color: #f8fafc;
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      position: sticky;
+      top: 16px;
+    }
+
+    .preview-box h3 {
+      margin: 0;
+      font-size: 0.98rem;
+    }
+
+    .preview-stat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .preview-stat {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .preview-stat-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      color: #94a3b8;
+      letter-spacing: 0.04em;
+    }
+
+    .preview-stat-val {
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin-top: 3px;
+    }
+
+    .preview-queries {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      max-height: 170px;
+      overflow-y: auto;
+    }
+
+    .preview-queries ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
     }
 
     .platform-pills {
@@ -205,15 +378,23 @@
       gap: 4px;
     }
 
-    .field label {
-      font-size: 0.78rem;
+    .field-block {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .field label,
+    .field-block label {
+      font-size: 0.8rem;
       font-weight: 600;
       color: var(--text-muted);
     }
 
     input[type="text"],
     select {
-      padding: 8px 10px;
+      padding: 8px 11px;
       border: 1px solid #cbd5e1;
       border-radius: 7px;
       font-size: 0.88rem;
@@ -222,27 +403,37 @@
       min-width: 145px;
     }
 
+    .full-width {
+      width: 100%;
+    }
+
     .checkbox-inline {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
       font-size: 0.86rem;
       color: var(--text);
-      padding: 8px 4px;
+      padding: 6px 2px;
       cursor: pointer;
     }
 
     .btn {
       border: none;
       border-radius: 7px;
-      padding: 8px 14px;
+      padding: 9px 15px;
       font-size: 0.86rem;
       font-weight: 600;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 6px;
       text-decoration: none;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
 
     .btn-primary {
@@ -250,8 +441,21 @@
       color: #fff;
     }
 
-    .btn-primary:hover {
+    .btn-primary:hover:not(:disabled) {
       background: var(--primary-hover);
+    }
+
+    .btn-launch {
+      background: #22c55e;
+      color: #052e16;
+      padding: 12px 16px;
+      font-size: 0.94rem;
+      width: 100%;
+    }
+
+    .btn-launch:hover:not(:disabled) {
+      background: #16a34a;
+      color: #ffffff;
     }
 
     .btn-secondary {
@@ -272,9 +476,7 @@
       font-size: 0.78rem;
     }
 
-    .btn-danger:hover {
-      background: #fecaca;
-    }
+    .btn-danger:hover { background: #fecaca; }
 
     .btn-sm {
       padding: 5px 10px;
@@ -283,7 +485,7 @@
 
     .table-wrap {
       overflow-x: auto;
-      margin-top: 12px;
+      margin-top: 10px;
     }
 
     table {
@@ -292,8 +494,7 @@
       font-size: 0.86rem;
     }
 
-    th,
-    td {
+    th, td {
       text-align: left;
       padding: 10px 12px;
       border-bottom: 1px solid var(--border);
@@ -301,16 +502,14 @@
     }
 
     th {
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: var(--text-muted);
       background: var(--surface-muted);
     }
 
-    tbody tr:hover {
-      background: #f8fafc;
-    }
+    tbody tr:hover { background: #f8fafc; }
 
     .badge {
       display: inline-block;
@@ -325,6 +524,9 @@
     .tier-C { background: var(--warn-bg); color: var(--warn-text); }
     .tier-D { background: var(--neutral-bg); color: var(--neutral-text); }
     .tier-disqualified { background: var(--danger-bg); color: var(--danger-text); }
+
+    .delta-pos { color: var(--success-text); font-size: 0.76rem; font-weight: 700; }
+    .delta-neg { color: var(--danger-text); font-size: 0.76rem; font-weight: 700; }
 
     .muted {
       color: var(--text-muted);
@@ -347,9 +549,7 @@
       z-index: 50;
     }
 
-    .drawer-backdrop.open {
-      display: flex;
-    }
+    .drawer-backdrop.open { display: flex; }
 
     .drawer {
       background: var(--surface);
@@ -372,10 +572,7 @@
       padding-bottom: 12px;
     }
 
-    .drawer-head h2 {
-      margin: 0;
-      font-size: 1.15rem;
-    }
+    .drawer-head h2 { margin: 0; font-size: 1.15rem; }
 
     .dim-row {
       display: grid;
@@ -453,11 +650,20 @@
   <header>
     <div>
       <h1>Fulfillment Lead Intelligence</h1>
-      <p>B2B E-Commerce Lead-Review, Evidenz-Inspektor &amp; Pipeline-Steuerung</p>
+      <p>Einmal suchen, dauerhaft qualifizierte E-Commerce-Leads auswerten</p>
     </div>
+
+    <nav class="nav-tabs" role="tablist" aria-label="Hauptnavigation">
+      <button type="button" class="nav-tab active" data-tab="leads" id="tab-btn-leads">
+        Leads &amp; Review <span class="nav-count" id="nav-leads-badge">0</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="discovery" id="tab-btn-discovery">
+        Shop-Suche (Discovery)
+      </button>
+    </nav>
+
     <div class="header-actions">
-      <a href="/docs" target="_blank" rel="noopener noreferrer">OpenAPI /docs</a>
-      <a href="/health/ready" target="_blank" rel="noopener noreferrer">Health</a>
+      <a href="/docs" target="_blank" rel="noopener noreferrer">API /docs</a>
       <button type="button" id="btn-refresh">Aktualisieren</button>
     </div>
   </header>
@@ -465,79 +671,67 @@
   <main>
     <div id="toast" class="toast" role="status"></div>
 
-    <!-- KPI Cards -->
-    <section class="kpi-grid" aria-label="Funnel KPIs">
-      <div class="kpi-card">
-        <div class="kpi-label">Entdeckte Domains</div>
-        <div class="kpi-value" id="kpi-domains-total">–</div>
-        <div class="kpi-sub" id="kpi-domains-sub">Aktiv: – · Gesperrt: – · Unerreichbar: –</div>
+    <div id="queue-banner" class="queue-banner">
+      <div>
+        <strong>Pipeline arbeitet im Hintergrund:</strong>
+        <span id="queue-status-text">–</span>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Erkannte E-Commerce-Shops</div>
-        <div class="kpi-value" id="kpi-shops-detected">–</div>
-        <div class="kpi-sub" id="kpi-shops-sub">Gecrawlt: – · Profiliert: –</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Qualifizierte A/B-Leads</div>
-        <div class="kpi-value" id="kpi-qualified-total">–</div>
-        <div class="kpi-sub" id="kpi-tiers-sub">A: – · B: – · C: – · D: – · Disq.: –</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Discovery-Kosten &amp; CPQL</div>
-        <div class="kpi-value" id="kpi-total-cost">–</div>
-        <div class="kpi-sub" id="kpi-cpql-sub">Läufe: – · CPQL: –</div>
-      </div>
-    </section>
-
-    <!-- Top Platforms + Pipeline Control -->
-    <section class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Pipeline-Steuerung &amp; Discovery</h2>
-        <button type="button" class="btn btn-secondary" id="btn-batch-enrich">
-          Batch Enrich Unanalyzed
+      <div class="controls-row">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-banner-to-leads">
+          Zu den Leads wechseln →
         </button>
       </div>
+    </div>
 
-      <form id="discovery-form" class="controls-row">
-        <div class="field">
-          <label for="q-category">Kategorie</label>
-          <input type="text" id="q-category" placeholder="z. B. Naturkerzen" required />
+    <!-- ================================================================ -->
+    <!-- VIEW 1: LEADS & REVIEW (Alltags-Ansicht, 0 €)                    -->
+    <!-- ================================================================ -->
+    <div id="view-leads" class="view-section active">
+      <section class="kpi-grid" aria-label="Funnel KPIs">
+        <div class="kpi-card">
+          <div class="kpi-label">Entdeckte Domains</div>
+          <div class="kpi-value" id="kpi-domains-total">–</div>
+          <div class="kpi-sub" id="kpi-domains-sub">Aktiv: – · Gesperrt: – · Unerreichbar: –</div>
         </div>
-        <div class="field">
-          <label for="q-region">Region</label>
-          <input type="text" id="q-region" placeholder="z. B. Speyer" />
+        <div class="kpi-card">
+          <div class="kpi-label">Erkannte E-Commerce-Shops</div>
+          <div class="kpi-value" id="kpi-shops-detected">–</div>
+          <div class="kpi-sub" id="kpi-shops-sub">Gecrawlt: – · Profiliert: –</div>
         </div>
-        <div class="field">
-          <label for="q-intent">Intent</label>
-          <input type="text" id="q-intent" value="Onlineshop" />
+        <div class="kpi-card">
+          <div class="kpi-label">Qualifizierte A/B-Leads</div>
+          <div class="kpi-value" id="kpi-qualified-total">–</div>
+          <div class="kpi-sub" id="kpi-tiers-sub">A: – · B: – · C: – · D: – · Disq.: –</div>
         </div>
-        <div class="field">
-          <label for="q-provider">Provider</label>
-          <select id="q-provider">
-            <option value="dataforseo">dataforseo</option>
-            <option value="mock">mock</option>
-          </select>
+        <div class="kpi-card">
+          <div class="kpi-label">Discovery-Kosten &amp; CPQL</div>
+          <div class="kpi-value" id="kpi-total-cost">–</div>
+          <div class="kpi-sub" id="kpi-cpql-sub">Läufe: – · CPQL: –</div>
         </div>
-        <label class="checkbox-inline">
-          <input type="checkbox" id="q-auto-enrich" checked />
-          Auto-Enrich (Crawl → Extract → Score)
-        </label>
-        <button type="submit" class="btn btn-primary">Discovery anlegen &amp; einreihen</button>
-      </form>
+      </section>
 
-      <div style="margin-top: 14px;">
-        <span class="muted"><strong>Top erkannte Shopsysteme:</strong></span>
-        <div id="top-platforms" class="platform-pills">
-          <span class="muted">Noch keine Plattformdaten vorhanden.</span>
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Bewertete Leads (<span id="leads-count">0</span>)</h2>
+            <div id="top-platforms" class="platform-pills">
+              <span class="muted">Noch keine Plattformdaten vorhanden.</span>
+            </div>
+          </div>
+          <div class="controls-row">
+            <button type="button" class="btn btn-secondary" id="btn-go-discovery">
+              + Neue Shop-Suche starten
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-batch-enrich">
+              Batch Enrich Unanalyzed
+            </button>
+            <a id="btn-export-csv" class="btn btn-primary" href="/api/v1/scoring/leads/export">
+              qualified_leads.csv
+            </a>
+          </div>
         </div>
-      </div>
-    </section>
 
-    <!-- Lead Table & Filter -->
-    <section class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Bewertete Leads (<span id="leads-count">0</span>)</h2>
-        <div class="controls-row">
+        <div class="controls-row" style="margin-bottom: 8px;">
           <div class="field">
             <label for="filter-tier">Tier</label>
             <select id="filter-tier">
@@ -553,45 +747,197 @@
             <label for="filter-platform">Plattform</label>
             <input type="text" id="filter-platform" placeholder="z. B. shopify" />
           </div>
+          <div class="field">
+            <label for="export-delimiter">CSV-Trennzeichen</label>
+            <select id="export-delimiter" style="min-width: 110px;">
+              <option value=";">Semikolon (Excel DE)</option>
+              <option value=",">Komma (,)</option>
+            </select>
+          </div>
           <label class="checkbox-inline">
             <input type="checkbox" id="filter-qualified" />
             Nur Qualifizierte (A/B)
           </label>
-          <div class="field">
-            <label for="export-delimiter">CSV-Trennzeichen</label>
-            <select id="export-delimiter" style="min-width: 90px;">
-              <option value=",">Komma (,)</option>
-              <option value=";">Semikolon (;)</option>
-            </select>
-          </div>
-          <a id="btn-export-csv" class="btn btn-primary" href="/api/v1/scoring/leads/export">
-            qualified_leads.csv
-          </a>
+          <label class="checkbox-inline">
+            <input type="checkbox" id="filter-promoted" />
+            Nur neue Tier-A-Aufsteiger
+          </label>
         </div>
-      </div>
 
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Tier</th>
-              <th>Score</th>
-              <th>Domain &amp; Unternehmen</th>
-              <th>Plattform</th>
-              <th>Standort</th>
-              <th>Carrier</th>
-              <th>Kontakt</th>
-              <th>Aktionen</th>
-            </tr>
-          </thead>
-          <tbody id="leads-tbody">
-            <tr>
-              <td colspan="8" class="muted">Lade Leads…</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tier</th>
+                <th>Score</th>
+                <th>Domain &amp; Unternehmen</th>
+                <th>Plattform</th>
+                <th>Standort</th>
+                <th>Carrier</th>
+                <th>Kontakt</th>
+                <th>Aktionen</th>
+              </tr>
+            </thead>
+            <tbody id="leads-tbody">
+              <tr><td colspan="8" class="muted">Lade Leads…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 2: SHOP-SUCHE / EINMALIGE MASSEN-DISCOVERY                  -->
+    <!-- ================================================================ -->
+    <div id="view-discovery" class="view-section">
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Ein-Klick-Shop-Suche (Massen-Discovery)</h2>
+          <div class="preset-bar" style="margin-bottom: 0;">
+            <button type="button" class="btn btn-secondary btn-sm" id="preset-d2c">
+              3PL D2C-Starterpaket (10 Branchen)
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="preset-de">
+              Deutschlandweit (Max. Shops)
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="preset-corridor">
+              Rhein-Neckar / Pfalz
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="preset-clear">
+              Auswahl leeren
+            </button>
+          </div>
+        </div>
+
+        <div class="info-callout">
+          <strong>Kostenschutz aktiv:</strong> Wähle einmal mehrere Branchen und eine hohe Suchtiefe (z. B. 50 oder 100 Ergebnisse pro Query), um mit <strong>einem Klick hunderte Shops</strong> zu finden. Jede Suchanfrage läuft genau <strong>einmalig</strong> (kein automatischer Wochen-Rerun) und bereits früher ausgeführte Queries werden automatisch übersprungen.
+        </div>
+
+        <div class="campaign-layout">
+          <div>
+            <div class="field-block">
+              <label>1. Branchen / Nischen anklicken (Mehrfachauswahl)</label>
+              <div id="category-chips" class="chip-group"></div>
+            </div>
+
+            <div class="field-block">
+              <label for="custom-categories">Zusätzliche eigene Branchen (kommagetrennt, optional)</label>
+              <input
+                type="text"
+                id="custom-categories"
+                class="full-width"
+                placeholder="z. B. Gewürze, Hunde-Snacks, Yogamatten, Bartpflege"
+              />
+            </div>
+
+            <div class="field-block">
+              <label for="campaign-regions">2. Regionen (leer lassen = deutschlandweit für maximale Shop-Anzahl)</label>
+              <input
+                type="text"
+                id="campaign-regions"
+                class="full-width"
+                placeholder="Leer = Deutschlandweit, oder z. B.: Speyer, Mannheim, Heidelberg"
+              />
+            </div>
+
+            <div class="field-block">
+              <label>3. Such-Intents</label>
+              <div id="intent-chips" class="chip-group"></div>
+            </div>
+
+            <div class="controls-row">
+              <div class="field">
+                <label for="campaign-depth">Ergebnisse pro Query (Depth)</label>
+                <select id="campaign-depth">
+                  <option value="30">30 Treffer (~$0.0050 / Query)</option>
+                  <option value="50" selected>50 Treffer – Empfohlen (~$0.0080 / Query)</option>
+                  <option value="100">100 Treffer – Maximum (~$0.0155 / Query)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="campaign-provider">Provider</label>
+                <select id="campaign-provider">
+                  <option value="dataforseo" selected>dataforseo (Live Google DE)</option>
+                  <option value="mock">mock (Test / $0.00)</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 4px;">
+              <label class="checkbox-inline">
+                <input type="checkbox" id="campaign-skip-existing" checked />
+                <strong>Bereits ausgeführte Queries überspringen</strong> (verhindert doppelte DataForSEO-Kosten)
+              </label>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="campaign-auto-enrich" checked />
+                Alle gefundenen Shops sofort automatisch crawlen, extrahieren &amp; bewerten (Auto-Enrich)
+              </label>
+            </div>
+          </div>
+
+          <!-- Live Cost & Scope Preview Card -->
+          <aside class="preview-box" aria-label="Kostenvorschau">
+            <h3>Kostenvorschau &amp; Umfang</h3>
+            <div class="preview-stat-grid">
+              <div class="preview-stat">
+                <div class="preview-stat-label">Neue Queries</div>
+                <div class="preview-stat-val" id="prev-to-run">0</div>
+              </div>
+              <div class="preview-stat">
+                <div class="preview-stat-label">Bereits erledigt</div>
+                <div class="preview-stat-val" id="prev-skipped">0</div>
+              </div>
+              <div class="preview-stat">
+                <div class="preview-stat-label">Max. SERP-Treffer</div>
+                <div class="preview-stat-val" id="prev-results">0</div>
+              </div>
+              <div class="preview-stat">
+                <div class="preview-stat-label">Geschätzte Kosten</div>
+                <div class="preview-stat-val" id="prev-cost">$0.0000</div>
+              </div>
+            </div>
+
+            <div class="preview-queries">
+              <strong>Geplante Suchbegriffe (Vorschau):</strong>
+              <ul id="prev-sample-list">
+                <li>Bitte mindestens eine Branche wählen.</li>
+              </ul>
+            </div>
+
+            <button type="button" class="btn btn-launch" id="btn-launch-campaign" disabled>
+              Einmalige Shop-Suche starten
+            </button>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Query History -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Bisher ausgeführte Suchanfragen (<span id="queries-count">0</span>)</h2>
+          <span class="muted">Transparenter Überblick über bereits bezahlte Suchen und deren Ausbeute</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Suchanfrage</th>
+                <th>Provider</th>
+                <th>Läufe</th>
+                <th>Domains</th>
+                <th>Erkannte Shops</th>
+                <th>Qual. Leads</th>
+                <th>Kosten</th>
+                <th>CPQL</th>
+              </tr>
+            </thead>
+            <tbody id="queries-tbody">
+              <tr><td colspan="8" class="muted">Noch keine Suchanfragen gespeichert.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   </main>
 
   <!-- Evidence & Score Inspector Drawer -->
@@ -617,6 +963,31 @@
       reachability_data_quality: 10,
     };
 
+    const PRESET_CATEGORIES = [
+      "Naturkosmetik",
+      "Kaffee & Tee",
+      "Nahrungsergänzung",
+      "Kerzen & Düfte",
+      "Tierbedarf",
+      "Feinkost",
+      "Home & Living",
+      "Outdoor & Sport",
+      "Baby & Kind",
+      "Geschenke & Gadgets",
+      "Fashion & Accessoires",
+      "Wein & Spirituosen",
+    ];
+
+    const PRESET_INTENTS = [
+      "Onlineshop",
+      "Shopify Shop",
+      "online kaufen",
+    ];
+
+    const selectedCategories = new Set(PRESET_CATEGORIES.slice(0, 10));
+    const selectedIntents = new Set(["Onlineshop"]);
+    let pollTimer = null;
+
     function escapeHtml(value) {
       if (value === null || value === undefined) return "";
       return String(value)
@@ -631,9 +1002,8 @@
       const el = document.getElementById("toast");
       el.textContent = message;
       el.className = `toast visible ${type}`;
-      setTimeout(() => {
-        el.classList.remove("visible");
-      }, 6000);
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.remove("visible"), 7000);
     }
 
     async function fetchJson(url, options = {}) {
@@ -647,6 +1017,137 @@
       return data;
     }
 
+    function switchTab(tabName) {
+      document.querySelectorAll(".nav-tab").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tab === tabName);
+      });
+      document.getElementById("view-leads").classList.toggle("active", tabName === "leads");
+      document.getElementById("view-discovery").classList.toggle("active", tabName === "discovery");
+      if (tabName === "discovery") {
+        refreshCampaignPreview();
+        loadQueriesHistory();
+      } else {
+        loadOverview();
+        loadLeads();
+      }
+    }
+
+    function renderChips() {
+      const catWrap = document.getElementById("category-chips");
+      catWrap.innerHTML = PRESET_CATEGORIES.map((cat) => {
+        const cls = selectedCategories.has(cat) ? "chip selected" : "chip";
+        return `<button type="button" class="${cls}" data-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`;
+      }).join("");
+
+      const intWrap = document.getElementById("intent-chips");
+      intWrap.innerHTML = PRESET_INTENTS.map((intent) => {
+        const cls = selectedIntents.has(intent) ? "chip selected" : "chip";
+        return `<button type="button" class="${cls}" data-intent="${escapeHtml(intent)}">${escapeHtml(intent)}</button>`;
+      }).join("");
+    }
+
+    function buildCampaignPayload() {
+      const customCats = document
+        .getElementById("custom-categories")
+        .value.split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const categories = Array.from(new Set([...selectedCategories, ...customCats]));
+
+      const regions = document
+        .getElementById("campaign-regions")
+        .value.split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const intents = Array.from(selectedIntents);
+      return {
+        provider_code: document.getElementById("campaign-provider").value,
+        categories,
+        regions,
+        intents: intents.length > 0 ? intents : ["Onlineshop"],
+        depth: Number(document.getElementById("campaign-depth").value),
+        auto_enrich: document.getElementById("campaign-auto-enrich").checked,
+        skip_already_run: document.getElementById("campaign-skip-existing").checked,
+      };
+    }
+
+    async function refreshCampaignPreview() {
+      const payload = buildCampaignPayload();
+      const launchBtn = document.getElementById("btn-launch-campaign");
+      const sampleEl = document.getElementById("prev-sample-list");
+
+      if (payload.categories.length === 0) {
+        document.getElementById("prev-to-run").textContent = "0";
+        document.getElementById("prev-skipped").textContent = "0";
+        document.getElementById("prev-results").textContent = "0";
+        document.getElementById("prev-cost").textContent = "$0.0000";
+        sampleEl.innerHTML = "<li>Bitte mindestens eine Branche wählen.</li>";
+        launchBtn.disabled = true;
+        return;
+      }
+
+      try {
+        const prev = await fetchJson("/api/v1/discovery/campaigns/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        document.getElementById("prev-to-run").textContent = prev.queries_to_run;
+        document.getElementById("prev-skipped").textContent = prev.already_run_skipped;
+        document.getElementById("prev-results").textContent = prev.estimated_max_results;
+        document.getElementById("prev-cost").textContent =
+          `$${Number(prev.estimated_cost_usd).toFixed(4)}`;
+
+        if (prev.sample_queries.length === 0) {
+          sampleEl.innerHTML = "<li>Alle gewählten Suchanfragen wurden bereits ausgeführt.</li>";
+          launchBtn.disabled = true;
+          launchBtn.textContent = "Alle Queries bereits erledigt";
+        } else {
+          const more =
+            prev.queries_to_run > prev.sample_queries.length
+              ? `<li>… und ${prev.queries_to_run - prev.sample_queries.length} weitere</li>`
+              : "";
+          sampleEl.innerHTML =
+            prev.sample_queries.map((q) => `<li>${escapeHtml(q)}</li>`).join("") + more;
+          launchBtn.disabled = false;
+          launchBtn.textContent = `Einmalige Suche starten (${prev.queries_to_run} Queries · ~$${Number(prev.estimated_cost_usd).toFixed(4)})`;
+        }
+      } catch (err) {
+        sampleEl.innerHTML = `<li>Vorschau-Fehler: ${escapeHtml(err.message)}</li>`;
+        launchBtn.disabled = true;
+      }
+    }
+
+    async function loadQueueStatus() {
+      try {
+        const m = await fetchJson("/api/v1/jobs/metrics");
+        const active = (m.pending || 0) + (m.processing || 0) + (m.delayed || 0);
+        const banner = document.getElementById("queue-banner");
+        if (active > 0) {
+          banner.classList.add("visible");
+          document.getElementById("queue-status-text").textContent =
+            `${m.pending} wartend · ${m.processing} in Bearbeitung · ${m.active_workers} Worker aktiv (aktualisiert automatisch…)`;
+          if (!pollTimer) {
+            pollTimer = setInterval(async () => {
+              await loadQueueStatus();
+              await loadOverview();
+              await loadLeads();
+              await loadQueriesHistory();
+            }, 3500);
+          }
+        } else {
+          banner.classList.remove("visible");
+          if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+        }
+      } catch (_err) {
+        // Queue-Metrics optional
+      }
+    }
+
     async function loadOverview() {
       const data = await fetchJson("/api/v1/analytics/overview");
       document.getElementById("kpi-domains-total").textContent = data.domains_total;
@@ -658,6 +1159,7 @@
         `Gecrawlt: ${data.entities_crawled} · Profiliert: ${data.entities_profiled}`;
 
       document.getElementById("kpi-qualified-total").textContent = data.qualified_leads_total;
+      document.getElementById("nav-leads-badge").textContent = data.qualified_leads_total;
       const t = data.leads_by_tier || {};
       document.getElementById("kpi-tiers-sub").textContent =
         `A: ${t.A ?? 0} · B: ${t.B ?? 0} · C: ${t.C ?? 0} · D: ${t.D ?? 0} · Disq.: ${t.disqualified ?? 0}`;
@@ -702,10 +1204,12 @@
       const tier = document.getElementById("filter-tier").value;
       const platform = document.getElementById("filter-platform").value.trim();
       const qualifiedOnly = document.getElementById("filter-qualified").checked;
+      const promotedOnly = document.getElementById("filter-promoted").checked;
 
       if (tier) params.set("tier", tier);
       if (platform) params.set("platform", platform);
       if (qualifiedOnly) params.set("qualified_only", "true");
+      if (promotedOnly) params.set("promoted_to_tier_a_only", "true");
       params.set("limit", "100");
 
       const data = await fetchJson(`/api/v1/scoring/leads?${params.toString()}`);
@@ -713,7 +1217,7 @@
       const tbody = document.getElementById("leads-tbody");
 
       if (!data.items || data.items.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" class="muted">Keine bewerteten Leads für die aktuelle Auswahl.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="muted">Keine bewerteten Leads vorhanden. Starte unter „Shop-Suche (Discovery)“ eine einmalige Suche.</td></tr>';
         return;
       }
 
@@ -722,10 +1226,20 @@
           const loc = [lead.postal_code, lead.city].filter(Boolean).join(" ") || "–";
           const carriers = (lead.shipping_carriers || []).join(", ") || "–";
           const email = (lead.contact_emails && lead.contact_emails[0]) || "–";
+          let deltaHtml = "";
+          if (lead.score_delta !== null && lead.score_delta !== undefined) {
+            const d = Number(lead.score_delta);
+            if (d > 0) deltaHtml = `<div class="delta-pos">+${d.toFixed(1)}</div>`;
+            else if (d < 0) deltaHtml = `<div class="delta-neg">${d.toFixed(1)}</div>`;
+          }
+          const promotedBadge = lead.promoted_to_tier_a
+            ? ' <span class="badge tier-A">NEU A</span>'
+            : "";
+
           return `
             <tr>
-              <td><span class="badge tier-${escapeHtml(lead.tier)}">${escapeHtml(lead.tier)}</span></td>
-              <td><strong>${escapeHtml(Number(lead.total_score).toFixed(2))}</strong></td>
+              <td><span class="badge tier-${escapeHtml(lead.tier)}">${escapeHtml(lead.tier)}</span>${promotedBadge}</td>
+              <td><strong>${escapeHtml(Number(lead.total_score).toFixed(2))}</strong>${deltaHtml}</td>
               <td>
                 <div><strong>${escapeHtml(lead.registrable_domain)}</strong></div>
                 <div class="muted">${escapeHtml(lead.legal_name || "Unbekannte Firma")}</div>
@@ -747,6 +1261,36 @@
                   Sperren
                 </button>
               </td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    async function loadQueriesHistory() {
+      const queries = await fetchJson("/api/v1/discovery/queries?limit=100");
+      document.getElementById("queries-count").textContent = queries.length;
+      const tbody = document.getElementById("queries-tbody");
+      if (!queries.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="muted">Noch keine Suchanfragen gespeichert.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = queries
+        .map((q) => {
+          const cpql =
+            q.kpis && q.kpis.cost_per_qualified_lead !== null
+              ? `$${Number(q.kpis.cost_per_qualified_lead).toFixed(4)}`
+              : "–";
+          return `
+            <tr>
+              <td><strong>${escapeHtml(q.query_text)}</strong></td>
+              <td>${escapeHtml(q.provider_code)}</td>
+              <td>${q.total_runs}</td>
+              <td>${q.total_domains}</td>
+              <td>${q.total_shops}</td>
+              <td><strong>${q.total_qualified_leads}</strong></td>
+              <td>$${Number(q.total_cost || 0).toFixed(4)}</td>
+              <td>${cpql}</td>
             </tr>
           `;
         })
@@ -786,9 +1330,7 @@
           .map(
             (r) => `
               <li class="reason-item">
-                <div>
-                  <strong>[${escapeHtml(r.dimension)}]</strong> ${escapeHtml(r.reason)}
-                </div>
+                <div><strong>[${escapeHtml(r.dimension)}]</strong> ${escapeHtml(r.reason)}</div>
                 <strong>${r.points >= 0 ? "+" : ""}${Number(r.points).toFixed(1)}</strong>
               </li>
             `
@@ -842,7 +1384,7 @@
               <div><strong>Telefon:</strong> ${escapeHtml((profile.contact_phones || []).join(", ") || "–")}</div>
               <div><strong>Entscheider:</strong> ${escapeHtml((profile.decision_makers || []).map((d) => `${d.name} (${d.role})`).join(", ") || "–")}</div>
               <div><strong>Carrier:</strong> ${escapeHtml((profile.shipping_carriers || []).join(", ") || "–")}</div>
-              <div><strong>Fulfillment-Signale:</strong> ${escapeHtml(JSON.stringify(profile.fulfillment_signals || {}))}</div>
+              <div style="grid-column: 1 / -1;"><strong>Fulfillment-Signale:</strong> ${escapeHtml(JSON.stringify(profile.fulfillment_signals || {}))}</div>
             </div>
           </div>
           <div>
@@ -877,19 +1419,125 @@
 
     async function refreshAll() {
       try {
-        await Promise.all([loadOverview(), loadLeads()]);
+        await Promise.all([loadOverview(), loadLeads(), loadQueueStatus()]);
       } catch (err) {
         showToast(`Fehler beim Aktualisieren: ${err.message}`, "error");
       }
     }
 
+    // Navigation & Presets
+    document.querySelectorAll(".nav-tab").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+    document.getElementById("btn-go-discovery").addEventListener("click", () => switchTab("discovery"));
+    document.getElementById("btn-banner-to-leads").addEventListener("click", () => switchTab("leads"));
     document.getElementById("btn-refresh").addEventListener("click", refreshAll);
+
+    document.getElementById("category-chips").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-cat]");
+      if (!btn) return;
+      const cat = btn.dataset.cat;
+      if (selectedCategories.has(cat)) selectedCategories.delete(cat);
+      else selectedCategories.add(cat);
+      renderChips();
+      refreshCampaignPreview();
+    });
+
+    document.getElementById("intent-chips").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-intent]");
+      if (!btn) return;
+      const intent = btn.dataset.intent;
+      if (selectedIntents.has(intent) && selectedIntents.size > 1) selectedIntents.delete(intent);
+      else selectedIntents.add(intent);
+      renderChips();
+      refreshCampaignPreview();
+    });
+
+    document.getElementById("preset-d2c").addEventListener("click", () => {
+      selectedCategories.clear();
+      PRESET_CATEGORIES.slice(0, 10).forEach((c) => selectedCategories.add(c));
+      document.getElementById("campaign-regions").value = "";
+      document.getElementById("campaign-depth").value = "50";
+      renderChips();
+      refreshCampaignPreview();
+    });
+
+    document.getElementById("preset-de").addEventListener("click", () => {
+      document.getElementById("campaign-regions").value = "";
+      refreshCampaignPreview();
+    });
+
+    document.getElementById("preset-corridor").addEventListener("click", () => {
+      document.getElementById("campaign-regions").value = "Speyer, Mannheim, Heidelberg, Karlsruhe, Frankfurt";
+      refreshCampaignPreview();
+    });
+
+    document.getElementById("preset-clear").addEventListener("click", () => {
+      selectedCategories.clear();
+      document.getElementById("custom-categories").value = "";
+      document.getElementById("campaign-regions").value = "";
+      renderChips();
+      refreshCampaignPreview();
+    });
+
+    ["custom-categories", "campaign-regions"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", () => {
+        clearTimeout(window.__prevTimer);
+        window.__prevTimer = setTimeout(refreshCampaignPreview, 250);
+      });
+    });
+
+    ["campaign-depth", "campaign-provider", "campaign-skip-existing", "campaign-auto-enrich"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", refreshCampaignPreview);
+    });
+
+    document.getElementById("btn-launch-campaign").addEventListener("click", async () => {
+      const payload = buildCampaignPayload();
+      const btn = document.getElementById("btn-launch-campaign");
+      btn.disabled = true;
+      try {
+        const res = await fetchJson("/api/v1/discovery/campaigns/launch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        showToast(
+          `Kampagne gestartet: ${res.queries_enqueued} Suchanfragen eingereiht (${res.already_run_skipped} bereits erledigt übersprungen, ~${res.queries_enqueued * res.depth} Treffer erwartet).`,
+          "success"
+        );
+        await loadQueueStatus();
+        await loadQueriesHistory();
+        await refreshCampaignPreview();
+        switchTab("leads");
+      } catch (err) {
+        showToast(`Kampagnen-Start fehlgeschlagen: ${err.message}`, "error");
+        btn.disabled = false;
+      }
+    });
+
+    // Leads filters & actions
     document.getElementById("filter-tier").addEventListener("change", loadLeads);
     document.getElementById("filter-qualified").addEventListener("change", loadLeads);
+    document.getElementById("filter-promoted").addEventListener("change", loadLeads);
     document.getElementById("export-delimiter").addEventListener("change", updateExportLink);
     document.getElementById("filter-platform").addEventListener("input", () => {
       clearTimeout(window.__platformFilterTimer);
       window.__platformFilterTimer = setTimeout(loadLeads, 250);
+    });
+
+    document.getElementById("btn-batch-enrich").addEventListener("click", async () => {
+      try {
+        const res = await fetchJson("/api/v1/pipeline/batch/enqueue-unanalyzed?limit=50&max_subpages=3", {
+          method: "POST",
+        });
+        showToast(
+          `Batch Enrich gestartet: ${res.enqueued_count} neue Jobs eingereiht (${res.already_queued_count} bereits in Queue).`
+        );
+        await loadQueueStatus();
+        await refreshAll();
+      } catch (err) {
+        showToast(`Batch Enrich fehlgeschlagen: ${err.message}`, "error");
+      }
     });
 
     document.getElementById("leads-tbody").addEventListener("click", (event) => {
@@ -921,54 +1569,7 @@
       }
     });
 
-    document.getElementById("discovery-form").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const category = document.getElementById("q-category").value.trim();
-      const region = document.getElementById("q-region").value.trim() || null;
-      const intent = document.getElementById("q-intent").value.trim() || "Onlineshop";
-      const providerCode = document.getElementById("q-provider").value;
-      const autoEnrich = document.getElementById("q-auto-enrich").checked;
-
-      try {
-        const created = await fetchJson("/api/v1/discovery/queries", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            provider_code: providerCode,
-            category,
-            region,
-            intent,
-          }),
-        });
-        const queryId = created.query.public_id;
-        const enq = await fetchJson(`/api/v1/discovery/queries/${queryId}/enqueue`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ depth: 10, auto_enrich: autoEnrich }),
-        });
-        showToast(
-          `Discovery-Query "${created.query.query_text}" eingereiht (Job ${enq.job.job_id}, auto_enrich=${autoEnrich}).`
-        );
-        await refreshAll();
-      } catch (err) {
-        showToast(`Discovery fehlgeschlagen: ${err.message}`, "error");
-      }
-    });
-
-    document.getElementById("btn-batch-enrich").addEventListener("click", async () => {
-      try {
-        const res = await fetchJson("/api/v1/pipeline/batch/enqueue-unanalyzed?limit=25&max_subpages=3", {
-          method: "POST",
-        });
-        showToast(
-          `Batch Enrich gestartet: ${res.enqueued_count} neue Jobs eingereiht (${res.already_queued_count} bereits in Queue).`
-        );
-        await refreshAll();
-      } catch (err) {
-        showToast(`Batch Enrich fehlgeschlagen: ${err.message}`, "error");
-      }
-    });
-
+    renderChips();
     refreshAll();
   </script>
 </body>

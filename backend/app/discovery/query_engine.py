@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 import hashlib
 import json
+import math
 
 DEFAULT_SEARCH_INTENTS: tuple[str, ...] = (
     "Onlineshop",
@@ -103,6 +104,73 @@ def generate_query_combinations(
                     )
                 )
     return specs
+
+
+def generate_campaign_specs(
+    *,
+    categories: list[str],
+    regions: list[str] | None = None,
+    intents: list[str] | None = None,
+    country_code: str = "DE",
+    language_code: str = "de",
+    search_engine: str = "google",
+) -> list[QueryTemplateSpec]:
+    """
+    Erzeugt Suchanfragen für eine Ein-Klick-Discovery-Kampagne.
+    Leere Regionen erzeugen bundesweite Queries (ohne Ortszusatz) für maximale Shop-Treffer.
+    """
+    clean_categories = [c.strip() for c in categories if c and c.strip()]
+    clean_regions = [r.strip() for r in (regions or []) if r and r.strip()]
+    effective_regions: list[str | None] = list(clean_regions) if clean_regions else [None]
+    clean_intents = [
+        i.strip()
+        for i in (intents if intents is not None else ["Onlineshop"])
+        if i and i.strip()
+    ]
+
+    if not clean_categories:
+        raise ValueError("Mindestens eine Produktkategorie muss angegeben werden.")
+    if not clean_intents:
+        raise ValueError("Mindestens eine Suchintention muss angegeben werden.")
+
+    seen_texts: set[str] = set()
+    specs: list[QueryTemplateSpec] = []
+
+    for category in clean_categories:
+        for region in effective_regions:
+            for intent in clean_intents:
+                q_text = build_query_text(category=category, region=region, intent=intent)
+                dedup_key = q_text.lower()
+                if dedup_key in seen_texts:
+                    continue
+                seen_texts.add(dedup_key)
+                specs.append(
+                    QueryTemplateSpec(
+                        query_text=q_text,
+                        category=category,
+                        region=region,
+                        intent=intent,
+                        country_code=country_code.strip().upper(),
+                        language_code=language_code.strip().lower(),
+                        search_engine=search_engine.strip().lower(),
+                    )
+                )
+    return specs
+
+
+def estimate_dataforseo_cost_usd(*, query_count: int, depth: int) -> Decimal:
+    """
+    Schätzt die DataForSEO Google Organic Live Advanced Kosten in USD:
+    Basispreis $0.0020 für bis zu 10 Ergebnisse + $0.0015 je weitere angefangene 10 Ergebnisse.
+    """
+    if query_count <= 0:
+        return Decimal("0.0000")
+    pages = max(1, math.ceil(max(1, depth) / 10))
+    cost_per_query = Decimal("0.0020") + Decimal(pages - 1) * Decimal("0.0015")
+    return (cost_per_query * Decimal(query_count)).quantize(
+        Decimal("0.0001"),
+        rounding=ROUND_HALF_UP,
+    )
 
 
 def compute_query_hash(

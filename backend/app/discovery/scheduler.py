@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 import logging
 import uuid
 
@@ -9,12 +10,16 @@ from app.discovery.base import DiscoveryProviderError, DiscoveryRequest
 from app.discovery.query_engine import (
     compute_query_hash,
     compute_query_kpis,
+    estimate_dataforseo_cost_usd,
+    generate_campaign_specs,
     generate_query_combinations,
     normalize_query_text,
 )
 from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.repository import DiscoveryRepository
 from app.discovery.schemas import (
+    DiscoveryCampaignPreviewResponse,
+    DiscoveryCampaignRequest,
     DiscoveryQueryBatchCreateRequest,
     DiscoveryQueryBatchCreateResponse,
     DiscoveryQueryCreateRequest,
@@ -213,6 +218,128 @@ class DiscoveryService:
             created_count=created_count,
             existing_count=existing_count,
         )
+
+    def preview_campaign(
+        self,
+        payload: DiscoveryCampaignRequest,
+    ) -> DiscoveryCampaignPreviewResponse:
+        provider_code = payload.provider_code.strip().lower()
+        provider = self._repo.get_provider_by_code(provider_code)
+        specs = generate_campaign_specs(
+            categories=payload.categories,
+            regions=payload.regions,
+            intents=payload.intents,
+            country_code=payload.country_code,
+            language_code=payload.language_code,
+            search_engine=payload.search_engine,
+        )
+        hash_pairs = [
+            (
+                spec,
+                compute_query_hash(
+                    provider_code=provider_code,
+                    query_text=spec.query_text,
+                    country_code=spec.country_code,
+                    language_code=spec.language_code,
+                    search_engine=spec.search_engine,
+                ),
+            )
+            for spec in specs
+        ]
+        existing_map = self._repo.get_queries_by_hashes(
+            provider_id=provider.id,
+            query_hashes=[q_hash for _, q_hash in hash_pairs],
+        )
+
+        already_run_skipped = 0
+        runnable_texts: list[str] = []
+        for spec, q_hash in hash_pairs:
+            existing = existing_map.get(q_hash)
+            if payload.skip_already_run and existing is not None and existing.total_runs > 0:
+                already_run_skipped += 1
+                continue
+            runnable_texts.append(spec.query_text)
+
+        queries_to_run = len(runnable_texts)
+        estimated_cost = (
+            estimate_dataforseo_cost_usd(query_count=queries_to_run, depth=payload.depth)
+            if provider_code == "dataforseo"
+            else Decimal("0.0000")
+        )
+        return DiscoveryCampaignPreviewResponse(
+            provider_code=provider_code,
+            total_combinations=len(specs),
+            queries_to_run=queries_to_run,
+            already_run_skipped=already_run_skipped,
+            depth=payload.depth,
+            estimated_max_results=queries_to_run * payload.depth,
+            estimated_cost_usd=estimated_cost,
+            sample_queries=runnable_texts[:12],
+        )
+
+    def prepare_campaign_queries(
+        self,
+        payload: DiscoveryCampaignRequest,
+    ) -> tuple[list[DiscoveryQuery], int, int, int, Decimal]:
+        provider_code = payload.provider_code.strip().lower()
+        specs = generate_campaign_specs(
+            categories=payload.categories,
+            regions=payload.regions,
+            intents=payload.intents,
+            country_code=payload.country_code,
+            language_code=payload.language_code,
+            search_engine=payload.search_engine,
+        )
+        default_currency = "USD" if provider_code == "dataforseo" else "EUR"
+
+        queries_created = 0
+        already_run_skipped = 0
+        to_enqueue: list[DiscoveryQuery] = []
+
+        try:
+            provider = self._repo.get_provider_by_code(provider_code)
+            for spec in specs:
+                q_hash = compute_query_hash(
+                    provider_code=provider_code,
+                    query_text=spec.query_text,
+                    country_code=spec.country_code,
+                    language_code=spec.language_code,
+                    search_engine=spec.search_engine,
+                )
+                # Einmalige Kampagnen-Queries: is_active=False & run_interval=None
+                # -> kein stiller automatischer Rerun durch den periodischen Worker-Scheduler
+                query, created = self._repo.upsert_query(
+                    provider_id=provider.id,
+                    query_text=spec.query_text,
+                    query_hash=q_hash,
+                    category=spec.category,
+                    region=spec.region,
+                    country_code=spec.country_code,
+                    language_code=spec.language_code,
+                    location_parameter=None,
+                    search_engine=spec.search_engine,
+                    priority=60,
+                    run_interval=None,
+                    cost_currency=default_currency,
+                    is_active=False,
+                )
+                if created:
+                    queries_created += 1
+                if payload.skip_already_run and query.total_runs > 0:
+                    already_run_skipped += 1
+                    continue
+                to_enqueue.append(query)
+            self._db.commit()
+        except Exception:
+            self._db.rollback()
+            raise
+
+        estimated_cost = (
+            estimate_dataforseo_cost_usd(query_count=len(to_enqueue), depth=payload.depth)
+            if provider_code == "dataforseo"
+            else Decimal("0.0000")
+        )
+        return to_enqueue, len(specs), queries_created, already_run_skipped, estimated_cost
 
     def list_queries(
         self,
