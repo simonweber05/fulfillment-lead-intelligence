@@ -50,6 +50,7 @@ def list_scored_leads(
     tier: LeadTier | None = Query(default=None),
     qualified_only: bool = Query(default=False),
     platform: str | None = Query(default=None, min_length=1, max_length=64),
+    promoted_to_tier_a_only: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     service: LeadScoringService = Depends(get_lead_scoring_service),
@@ -58,6 +59,7 @@ def list_scored_leads(
         tier=tier,
         qualified_only=qualified_only,
         platform=platform,
+        promoted_to_tier_a_only=promoted_to_tier_a_only,
         limit=limit,
         offset=offset,
     )

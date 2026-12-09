@@ -54,6 +54,48 @@ async def enqueue_unanalyzed_batch(
     )
 
 
+@router.post(
+    "/batch/enqueue-stale",
+    response_model=BatchEnqueueResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def enqueue_stale_batch(
+    request: Request,
+    older_than_hours: int = Query(default=168, ge=0, le=8760),
+    limit: int = Query(default=25, ge=1, le=200),
+    max_subpages: int = Query(default=3, ge=0, le=8),
+    service: LeadPipelineService = Depends(get_lead_pipeline_service),
+    queue: RedisJobQueue = Depends(get_job_queue),
+) -> BatchEnqueueResponse:
+    entity_ids = service.find_stale_entity_ids(
+        older_than_hours=older_than_hours,
+        limit=limit,
+    )
+    enqueued_count = 0
+    already_queued_count = 0
+    job_ids: list[uuid.UUID] = []
+
+    for entity_id in entity_ids:
+        record, created = await queue.enqueue(
+            "pipeline.enrich_entity",
+            {"web_entity_public_id": str(entity_id), "max_subpages": max_subpages},
+            idempotency_key=f"enrich_entity:{entity_id}",
+            max_attempts=settings.worker_max_job_attempts,
+            correlation_id=request.headers.get("X-Request-ID"),
+        )
+        if created:
+            enqueued_count += 1
+            job_ids.append(record.job_id)
+        else:
+            already_queued_count += 1
+
+    return BatchEnqueueResponse(
+        enqueued_count=enqueued_count,
+        already_queued_count=already_queued_count,
+        job_ids=job_ids,
+    )
+
+
 @router.post("/entities/{public_id}/enrich", response_model=EntityEnrichmentResult)
 async def enrich_entity_now(
     public_id: uuid.UUID,

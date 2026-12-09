@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import uuid
 
 from sqlalchemy import exists, func, or_, select
@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.crawler.safe_client import SafeHttpClient
 from app.crawler.service import WebsiteCrawlerService
 from app.db.models.discovery_models import DiscoveryRun
+from app.db.models.intelligence_models import EntityProfile, LeadScore
 from app.db.models.registry_models import Domain, DomainDiscovery, DomainExclusion, WebEntity
 from app.extraction.service import EntityExtractionService
 from app.pipeline.schemas import EntityEnrichmentResult
@@ -106,7 +107,11 @@ class LeadPipelineService:
             is_ecommerce_shop=profile.is_ecommerce_shop,
             detected_platform=profile.detected_platform,
             total_score=score.total_score,
+            previous_score=score.previous_score,
+            score_delta=score.score_delta,
             tier=score.tier,
+            previous_tier=score.previous_tier,
+            promoted_to_tier_a=score.promoted_to_tier_a,
             is_qualified_lead=score.is_qualified_lead,
         )
 
@@ -157,5 +162,30 @@ class LeadPipelineService:
             )
             .group_by(WebEntity.id, WebEntity.public_id, Domain.priority)
             .order_by(Domain.priority.desc(), WebEntity.id.asc())
+        )
+        return list(self._db.execute(stmt).scalars().all())
+
+    def find_stale_entity_ids(
+        self,
+        *,
+        older_than_hours: int = 168,
+        limit: int = 25,
+    ) -> list[uuid.UUID]:
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=older_than_hours)
+        active_exclusion = self._active_analysis_exclusion_clause()
+        last_activity = func.coalesce(LeadScore.scored_at, EntityProfile.extracted_at)
+
+        stmt = (
+            select(WebEntity.public_id)
+            .join(Domain, Domain.id == WebEntity.domain_id)
+            .join(EntityProfile, EntityProfile.web_entity_id == WebEntity.id)
+            .outerjoin(LeadScore, LeadScore.web_entity_id == WebEntity.id)
+            .where(
+                Domain.lifecycle_status.notin_(("excluded", "blocked", "unreachable")),
+                ~active_exclusion,
+                last_activity <= cutoff,
+            )
+            .order_by(last_activity.asc(), Domain.priority.desc(), WebEntity.id.asc())
+            .limit(limit)
         )
         return list(self._db.execute(stmt).scalars().all())

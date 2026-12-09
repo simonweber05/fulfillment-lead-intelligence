@@ -191,7 +191,11 @@ class LeadScore(Base):
         nullable=False,
         default=Decimal("0.00"),
     )
+    previous_score: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    score_delta: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
     tier: Mapped[str] = mapped_column(lead_tier_enum, nullable=False)
+    previous_tier: Mapped[str | None] = mapped_column(lead_tier_enum)
+    promoted_to_tier_a: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_qualified_lead: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     disqualification_reasons: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     dimension_scores: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)

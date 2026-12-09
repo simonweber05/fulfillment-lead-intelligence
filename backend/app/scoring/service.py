@@ -34,7 +34,11 @@ class LeadScoringService:
             entity_profile_public_id=entity_profile_public_id,
             scoring_version=lead_score.scoring_version,
             total_score=lead_score.total_score,
+            previous_score=lead_score.previous_score,
+            score_delta=lead_score.score_delta,
             tier=lead_score.tier,  # type: ignore[arg-type]
+            previous_tier=lead_score.previous_tier,  # type: ignore[arg-type]
+            promoted_to_tier_a=lead_score.promoted_to_tier_a,
             is_qualified_lead=lead_score.is_qualified_lead,
             disqualification_reasons=list(lead_score.disqualification_reasons),
             dimension_scores={k: float(v) for k, v in lead_score.dimension_scores.items()},
@@ -98,6 +102,7 @@ class LeadScoringService:
         tier: LeadTier | None = None,
         qualified_only: bool = False,
         platform: str | None = None,
+        promoted_to_tier_a_only: bool = False,
         limit: int = 50,
         offset: int = 0,
     ) -> LeadListResponse:
@@ -105,6 +110,7 @@ class LeadScoringService:
             tier=tier,
             qualified_only=qualified_only,
             platform=platform,
+            promoted_to_tier_a_only=promoted_to_tier_a_only,
             limit=limit,
             offset=offset,
         )
@@ -123,7 +129,11 @@ class LeadScoringService:
                 shipping_carriers=list(profile.shipping_carriers),
                 scoring_version=score.scoring_version,
                 total_score=score.total_score,
+                previous_score=score.previous_score,
+                score_delta=score.score_delta,
                 tier=score.tier,  # type: ignore[arg-type]
+                previous_tier=score.previous_tier,  # type: ignore[arg-type]
+                promoted_to_tier_a=score.promoted_to_tier_a,
                 is_qualified_lead=score.is_qualified_lead,
                 dimension_scores={k: float(v) for k, v in score.dimension_scores.items()},
                 disqualification_reasons=list(score.disqualification_reasons),

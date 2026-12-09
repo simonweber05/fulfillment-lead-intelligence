@@ -19,7 +19,11 @@ class EntityEnrichmentResult(BaseModel):
     is_ecommerce_shop: bool | None = None
     detected_platform: str | None = None
     total_score: Decimal | None = None
+    previous_score: Decimal | None = None
+    score_delta: Decimal | None = None
     tier: LeadTier | None = None
+    previous_tier: LeadTier | None = None
+    promoted_to_tier_a: bool = False
     is_qualified_lead: bool | None = None
 
 

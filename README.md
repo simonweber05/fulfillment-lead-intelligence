@@ -6,11 +6,11 @@ Interne B2B-Lead-Intelligence-Plattform zur systematischen Entdeckung, technisch
 
 ## Architektur & Pipeline-Übersicht
 
-- **Stack:** Python 3.12, FastAPI, SQLAlchemy 2, Alembic (`0001`–`0005`), PostgreSQL 17 (`fli-postgres`), Redis 7 (`fli-redis`), Async-Worker (`fli-worker`).
+- **Stack:** Python 3.12, FastAPI, SQLAlchemy 2, Alembic (`0001`–`0008`), PostgreSQL 17 (`fli-postgres`), Redis 7 (`fli-redis`), Async-Worker (`fli-worker`).
 - **Datenbank-Schemas:**
   - `registry`: `discovery_providers`, `domains`, `web_entities`, `domain_urls`, `domain_discoveries`, `domain_exclusions`, `discovery_queries`, `discovery_runs`
   - `crawler`: `crawl_runs`, `fetched_pages`
-  - `intelligence`: `entity_profiles`, `extraction_evidences`, `lead_scores`
+  - `intelligence`: `entity_profiles` (inkl. `decision_makers`), `extraction_evidences`, `lead_scores` (inkl. `previous_score`, `score_delta`, `promoted_to_tier_a`), `crm_sync_records`
 - **End-to-End-Pipeline:**
   1. **Discovery (`app/discovery/`)**: SERP-Abfragen via `DataForSEOAdapter` (oder `MockDiscoveryProvider`), Normalisierung, Domain-/Tenant-Deduplizierung und Kosten-Tracking (`total_cost`, `CPQL`).
   2. **Crawler (`app/crawler/`)**: SSRF-geschützter `SafeHttpClient`, `robots.txt`-Prüfung und priorisierte Unterseiten-Extraktion (`imprint`, `shipping`, `contact`, `shop_catalog`, `privacy`).
@@ -30,8 +30,9 @@ Interne B2B-Lead-Intelligence-Plattform zur systematischen Entdeckung, technisch
 | **Discovery** | `GET/POST /api/v1/discovery/queries`, `POST /api/v1/discovery/queries/generate`, `POST /api/v1/discovery/queries/{id}/run`, `POST /api/v1/discovery/queries/{id}/enqueue`, `POST /api/v1/discovery/dispatch-due` | Query-Verwaltung, Batch-Generierung, synchroner/asynchroner Lauf (optional `auto_enrich=true`) |
 | **Crawler** | `POST /api/v1/crawler/entities/{id}/crawl`, `POST /api/v1/crawler/entities/{id}/enqueue` | Website-Crawl synchron oder via Queue |
 | **Extraktion** | `POST /api/v1/extraction/entities/{id}/extract`, `POST /api/v1/extraction/entities/{id}/enqueue`, `GET /api/v1/extraction/entities/{id}/profile` | Shop-/Impressum-/Fulfillment-Extraktion & Evidenz-Abruf |
-| **Scoring & Export** | `POST /api/v1/scoring/entities/{id}/score`, `POST /api/v1/scoring/entities/{id}/enqueue`, `GET /api/v1/scoring/entities/{id}/score`, `GET /api/v1/scoring/leads`, `GET /api/v1/scoring/leads/export` | ICP-Bewertung, gefilterte Lead-Liste und CSV-Download (`qualified_leads.csv`, `,` oder `;`) |
-| **Pipeline** | `POST /api/v1/pipeline/entities/{id}/enrich`, `POST /api/v1/pipeline/entities/{id}/enqueue`, `POST /api/v1/pipeline/batch/enqueue-unanalyzed` | Vollständige Anreicherungskette (Exclusion-Check → Crawl → Extract → Score) |
+| **Scoring & Export** | `POST /api/v1/scoring/entities/{id}/score`, `POST /api/v1/scoring/entities/{id}/enqueue`, `GET /api/v1/scoring/entities/{id}/score`, `GET /api/v1/scoring/leads`, `GET /api/v1/scoring/leads/export` | ICP-Bewertung inkl. Score-Delta & Tier-A-Aufstieg, gefilterte Lead-Liste und CSV-Download (`qualified_leads.csv` inkl. Entscheider) |
+| **CRM Sync** | `POST /api/v1/crm/sync-qualified`, `GET /api/v1/crm/sync-records` | Idempotenter HubSpot-Push-Sync für qualifizierte A/B-Leads (Domain-Deduplizierung & Sync-Protokoll) |
+| **Pipeline** | `POST /api/v1/pipeline/entities/{id}/enrich`, `POST /api/v1/pipeline/entities/{id}/enqueue`, `POST /api/v1/pipeline/batch/enqueue-unanalyzed`, `POST /api/v1/pipeline/batch/enqueue-stale` | Vollständige Anreicherungskette, Batch-Enrichment & regelmäßiges Re-Crawling veralteter Shops |
 | **Analytics & Jobs** | `GET /api/v1/analytics/overview`, `GET /api/v1/jobs/metrics`, `GET /api/v1/jobs/{job_id}` | Echtzeit-Funnel-KPIs, Top-Plattformen, CPQL und Redis-Job-Status |
 
 ---
@@ -51,6 +52,7 @@ Vorlage: [`.env.example`](.env.example).
 | `DATAFORSEO_BASE_URL` | Basis-URL der DataForSEO SERP API | `https://api.dataforseo.com` |
 | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` | Zugangsdaten für echte DataForSEO-Discovery-Läufe (für Tests/Mock-Betrieb optional) | *(leer)* |
 | `DATAFORSEO_TIMEOUT_SECONDS`, `DATAFORSEO_MAX_RETRIES` | HTTP-Timeout und Retry-Policy für DataForSEO | `15.0`, `2` |
+| `HUBSPOT_BASE_URL`, `HUBSPOT_ACCESS_TOKEN`, `HUBSPOT_TIMEOUT_SECONDS` | HubSpot CRM v3 Push-Sync Konfiguration (optional) | `https://api.hubapi.com`, *(leer)*, `15.0` |
 | `PGADMIN_DEFAULT_EMAIL`, `PGADMIN_DEFAULT_PASSWORD`, `PGADMIN_PORT` | Lokales pgAdmin-Setup | `admin@example.com`, `5050` |
 
 ---

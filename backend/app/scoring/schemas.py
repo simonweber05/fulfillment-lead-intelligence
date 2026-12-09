@@ -23,7 +23,11 @@ class LeadScoreRead(BaseModel):
     entity_profile_public_id: uuid.UUID
     scoring_version: str
     total_score: Decimal
+    previous_score: Decimal | None = None
+    score_delta: Decimal | None = None
     tier: LeadTier
+    previous_tier: LeadTier | None = None
+    promoted_to_tier_a: bool = False
     is_qualified_lead: bool
     disqualification_reasons: list[str] = Field(default_factory=list)
     dimension_scores: dict[str, float] = Field(default_factory=dict)
@@ -45,7 +49,11 @@ class LeadListItemRead(BaseModel):
     shipping_carriers: list[str] = Field(default_factory=list)
     scoring_version: str
     total_score: Decimal
+    previous_score: Decimal | None = None
+    score_delta: Decimal | None = None
     tier: LeadTier
+    previous_tier: LeadTier | None = None
+    promoted_to_tier_a: bool = False
     is_qualified_lead: bool
     dimension_scores: dict[str, float] = Field(default_factory=dict)
     disqualification_reasons: list[str] = Field(default_factory=list)

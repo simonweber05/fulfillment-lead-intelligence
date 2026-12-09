@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 import uuid
 
 from sqlalchemy import and_, func, or_, select, update
@@ -84,7 +85,11 @@ class ScoringRepository:
                 entity_profile_id=profile.id,
                 scoring_version=result.scoring_version,
                 total_score=result.total_score,
+                previous_score=None,
+                score_delta=None,
                 tier=result.tier,
+                previous_tier=None,
+                promoted_to_tier_a=False,
                 is_qualified_lead=result.is_qualified_lead,
                 disqualification_reasons=list(result.disqualification_reasons),
                 dimension_scores=dict(result.dimension_scores),
@@ -95,10 +100,19 @@ class ScoringRepository:
             )
             self._db.add(lead_score)
         else:
+            prev_score = lead_score.total_score
+            prev_tier = lead_score.tier
+            score_delta = (result.total_score - prev_score).quantize(Decimal("0.01"))
+            promoted = prev_tier != "A" and result.tier == "A"
+
             lead_score.entity_profile_id = profile.id
             lead_score.scoring_version = result.scoring_version
+            lead_score.previous_score = prev_score
+            lead_score.score_delta = score_delta
             lead_score.total_score = result.total_score
+            lead_score.previous_tier = prev_tier
             lead_score.tier = result.tier
+            lead_score.promoted_to_tier_a = promoted
             lead_score.is_qualified_lead = result.is_qualified_lead
             lead_score.disqualification_reasons = list(result.disqualification_reasons)
             lead_score.dimension_scores = dict(result.dimension_scores)
@@ -160,6 +174,7 @@ class ScoringRepository:
         tier: str | None = None,
         qualified_only: bool = False,
         platform: str | None = None,
+        promoted_to_tier_a_only: bool = False,
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[tuple[LeadScore, WebEntity, Domain, EntityProfile]], int]:
@@ -170,6 +185,8 @@ class ScoringRepository:
             filters.append(LeadScore.is_qualified_lead.is_(True))
         if platform is not None:
             filters.append(func.lower(EntityProfile.detected_platform) == platform.strip().lower())
+        if promoted_to_tier_a_only:
+            filters.append(LeadScore.promoted_to_tier_a.is_(True))
 
         count_stmt = (
             select(func.count(LeadScore.id))
