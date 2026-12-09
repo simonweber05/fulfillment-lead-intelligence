@@ -7,6 +7,9 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.crawler.safe_client import SafeHttpClient
 from app.crawler.service import WebsiteCrawlerService
+from app.crm.hubspot import HubSpotCrmAdapter
+from app.crm.registry import CrmConnectorRegistry
+from app.crm.service import CrmSyncService
 from app.db.session import get_db
 from app.discovery.providers import DataForSEOAdapter
 from app.discovery.registry import DiscoveryProviderRegistry
@@ -73,6 +76,25 @@ def get_lead_pipeline_service(
     http_client: SafeHttpClient = Depends(get_safe_http_client),
 ) -> LeadPipelineService:
     return LeadPipelineService(db=db, http_client=http_client)
+
+
+def get_crm_connector_registry() -> CrmConnectorRegistry:
+    registry = CrmConnectorRegistry()
+    registry.register(
+        HubSpotCrmAdapter(
+            access_token=settings.hubspot_access_token,
+            base_url=settings.hubspot_base_url,
+            timeout_seconds=settings.hubspot_timeout_seconds,
+        )
+    )
+    return registry
+
+
+def get_crm_sync_service(
+    db: Session = Depends(get_db),
+    connector_registry: CrmConnectorRegistry = Depends(get_crm_connector_registry),
+) -> CrmSyncService:
+    return CrmSyncService(db=db, connector_registry=connector_registry)
 
 
 async def get_redis_client() -> AsyncGenerator[Redis, None]:

@@ -42,6 +42,14 @@ lead_tier_enum = ENUM(
     create_type=False,
 )
 
+crm_sync_status_enum = ENUM(
+    "synced",
+    "failed",
+    name="crm_sync_status",
+    schema="intelligence",
+    create_type=False,
+)
+
 
 class EntityProfile(Base):
     __tablename__ = "entity_profiles"
@@ -193,3 +201,39 @@ class LeadScore(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     profile: Mapped["EntityProfile"] = relationship()
+
+
+class CrmSyncRecord(Base):
+    __tablename__ = "crm_sync_records"
+    __table_args__ = {"schema": "intelligence"}
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    public_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=False,
+        server_default=text("gen_random_uuid()"),
+    )
+    domain_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("registry.domains.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    web_entity_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("registry.web_entities.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    lead_score_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("intelligence.lead_scores.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    crm_provider: Mapped[str] = mapped_column(String(50), nullable=False)
+    external_object_id: Mapped[str | None] = mapped_column(Text)
+    sync_status: Mapped[str] = mapped_column(crm_sync_status_enum, nullable=False)
+    last_action: Mapped[str] = mapped_column(String(24), nullable=False)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

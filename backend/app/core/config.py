@@ -29,5 +29,9 @@ class Settings(BaseSettings):
     dataforseo_timeout_seconds: float = 15.0
     dataforseo_max_retries: int = 2
 
+    hubspot_base_url: str = "https://api.hubapi.com"
+    hubspot_access_token: str | None = None
+    hubspot_timeout_seconds: float = 15.0
+
 
 settings = Settings()
