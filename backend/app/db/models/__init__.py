@@ -1,3 +1,4 @@
+from app.db.models.crawler_models import CrawlRun, FetchedPage
 from app.db.models.discovery_models import DiscoveryQuery, DiscoveryRun
 from app.db.models.registry_models import (
     DiscoveryProvider,
@@ -9,6 +10,7 @@ from app.db.models.registry_models import (
 )
 
 __all__ = [
+    "CrawlRun",
     "DiscoveryProvider",
     "DiscoveryQuery",
     "DiscoveryRun",
@@ -16,5 +18,6 @@ __all__ = [
     "DomainDiscovery",
     "DomainExclusion",
     "DomainUrl",
+    "FetchedPage",
     "WebEntity",
 ]

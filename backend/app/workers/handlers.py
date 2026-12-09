@@ -5,6 +5,8 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from app.crawler.safe_client import SafeHttpClient
+from app.crawler.service import WebsiteCrawlerService
 from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.repository import DiscoveryRepository
 from app.discovery.scheduler import DiscoveryService
@@ -21,6 +23,7 @@ class JobExecutionContext:
     provider_registry: DiscoveryProviderRegistry
     queue: RedisJobQueue
     max_job_attempts: int = 3
+    http_client: SafeHttpClient | None = None
 
 
 async def execute_job(job: JobMessage, ctx: JobExecutionContext) -> dict[str, Any]:
@@ -75,6 +78,29 @@ async def execute_job(job: JobMessage, ctx: JobExecutionContext) -> dict[str, An
             "claimed_queries": len(claimed_ids),
             "enqueued_jobs": len(enqueued_job_ids),
             "job_ids": enqueued_job_ids,
+        }
+
+    if job.job_type == "crawler.crawl_entity":
+        raw_entity_id = job.payload.get("web_entity_public_id")
+        if not raw_entity_id:
+            raise ValueError("Job-Payload fehlt 'web_entity_public_id'.")
+        entity_public_id = uuid.UUID(str(raw_entity_id))
+        max_subpages = int(job.payload.get("max_subpages", 3))
+
+        with ctx.session_factory() as db:
+            crawler = WebsiteCrawlerService(db=db, http_client=ctx.http_client)
+            crawl_run = await crawler.crawl_web_entity(
+                entity_public_id,
+                max_subpages=max_subpages,
+            )
+
+        if crawl_run.status == "failed" and crawl_run.error_code in ("timeout", "network_error"):
+            raise RetryableJobError(crawl_run.error_message or "Temporärer Netzwerkfehler")
+
+        return {
+            "crawl_run_public_id": str(crawl_run.public_id),
+            "status": crawl_run.status,
+            "pages_fetched": crawl_run.pages_fetched,
         }
 
     raise ValueError(f"Unbekannter Job-Typ: {job.job_type}")

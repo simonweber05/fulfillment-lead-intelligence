@@ -9,6 +9,7 @@ from redis.asyncio import Redis
 JobType = Literal[
     "discovery.run_query",
     "discovery.dispatch_due",
+    "crawler.crawl_entity",
 ]
 
 JobStatus = Literal[

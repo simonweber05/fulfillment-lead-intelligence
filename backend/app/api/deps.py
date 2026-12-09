@@ -5,6 +5,8 @@ from redis.asyncio import Redis, from_url as redis_from_url
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.crawler.safe_client import SafeHttpClient
+from app.crawler.service import WebsiteCrawlerService
 from app.db.session import get_db
 from app.discovery.providers import DataForSEOAdapter
 from app.discovery.registry import DiscoveryProviderRegistry
@@ -38,6 +40,17 @@ def get_discovery_service(
     provider_registry: DiscoveryProviderRegistry = Depends(get_discovery_provider_registry),
 ) -> DiscoveryService:
     return DiscoveryService(db=db, provider_registry=provider_registry)
+
+
+def get_safe_http_client() -> SafeHttpClient:
+    return SafeHttpClient()
+
+
+def get_website_crawler_service(
+    db: Session = Depends(get_db),
+    http_client: SafeHttpClient = Depends(get_safe_http_client),
+) -> WebsiteCrawlerService:
+    return WebsiteCrawlerService(db=db, http_client=http_client)
 
 
 async def get_redis_client() -> AsyncGenerator[Redis, None]:
