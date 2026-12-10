@@ -15,9 +15,11 @@ logger = logging.getLogger("fli.crawler")
 SUBPAGE_PRIORITY: dict[str, int] = {
     "imprint": 1,
     "shipping": 2,
-    "contact": 3,
-    "shop_catalog": 4,
-    "privacy": 5,
+    "returns": 3,
+    "contact": 4,
+    "careers": 5,
+    "shop_catalog": 6,
+    "privacy": 7,
 }
 
 

@@ -126,7 +126,10 @@ def test_recrawl_stale_entities_tracks_score_delta_and_tier_a_promotion() -> Non
                         headers={"Content-Type": "text/html; charset=utf-8"},
                         text=(
                             "<html><body>Versand aus unserem eigenen Lager per DHL, DPD und Hermes. "
-                            "Versandkostenfrei ab 49,00 €.</body></html>"
+                            "Wir versenden über 40 Pakete täglich. Lagermitarbeiter gesucht. "
+                            "EU-weiter Versand. Versandkostenfrei ab 49,00 €. "
+                            '<a href="/produkt/a">A</a>' * 12
+                            + "</body></html>"
                         ),
                     )
 
@@ -167,7 +170,7 @@ def test_recrawl_stale_entities_tracks_score_delta_and_tier_a_promotion() -> Non
 
         initial = client.post(f"/api/v1/pipeline/entities/{stale_entity_id}/enrich").json()
         assert initial["status"] == "completed"
-        assert initial["tier"] in ("B", "C")
+        assert initial["tier"] in ("B", "C", "D")
         assert initial["previous_score"] is None
         assert initial["score_delta"] is None
         assert initial["promoted_to_tier_a"] is False

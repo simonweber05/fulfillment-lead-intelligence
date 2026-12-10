@@ -10,6 +10,13 @@ class DecisionMakerRead(BaseModel):
     role: str
 
 
+class GrowthSignalRead(BaseModel):
+    key: str
+    label: str
+    evidence_type: str = "verified"
+    source_url: str | None = None
+
+
 class ExtractionEvidenceRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -17,10 +24,12 @@ class ExtractionEvidenceRead(BaseModel):
     signal_category: str
     signal_key: str
     signal_value: str
+    evidence_type: str = "verified"
     confidence: Decimal
     source_url: str
     page_category: str
     evidence_snippet: str
+    created_at: datetime | None = None
 
 
 class EntityProfileRead(BaseModel):
@@ -47,6 +56,15 @@ class EntityProfileRead(BaseModel):
     country_code: str | None
     shipping_carriers: list[str]
     fulfillment_signals: dict[str, object]
+    fulfillment_status: str = "unknown"
+    fulfillment_status_evidence_type: str = "unknown"
+    daily_parcel_volume: int | None = None
+    parcel_volume_range: str = "unknown"
+    parcel_volume_evidence_type: str = "unknown"
+    warehouse_type: str = "unknown"
+    return_process: str = "unknown"
+    marketplaces: list[str] = Field(default_factory=list)
+    growth_signals: list[GrowthSignalRead] = Field(default_factory=list)
     estimated_sku_bucket: str
     extracted_at: datetime
     evidences: list[ExtractionEvidenceRead] = Field(default_factory=list)

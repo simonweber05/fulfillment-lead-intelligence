@@ -1,5 +1,8 @@
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Literal
+
+EvidenceType = Literal["verified", "inferred", "estimated", "unknown"]
 
 
 @dataclass(frozen=True)
@@ -23,3 +26,4 @@ class EvidenceDraft:
     source_url: str
     page_category: str
     evidence_snippet: str
+    evidence_type: EvidenceType = "verified"

@@ -12,6 +12,11 @@ CATEGORY_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("contact", ("kontakt", "contact", "ueber-uns", "über-uns", "about-us", "about")),
     ("shipping", ("versand", "lieferung", "shipping", "delivery", "versandkosten")),
     (
+        "returns",
+        ("retoure", "widerruf", "rueckgabe", "rückgabe", "ruecksendung", "rücksendung", "returns"),
+    ),
+    ("careers", ("karriere", "jobs", "stellenangebote", "offene-stellen", "careers")),
+    (
         "shop_catalog",
         ("shop", "produkte", "products", "collections", "kategorien", "warenkorb", "cart"),
     ),

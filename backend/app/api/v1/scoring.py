@@ -4,13 +4,30 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel
 
-from app.api.deps import get_job_queue, get_lead_scoring_service
+from app.api.deps import (
+    get_icp_profile_service,
+    get_job_queue,
+    get_lead_scoring_service,
+)
 from app.core.config import settings
+from app.scoring.icp_profile import (
+    IcpProfileConflictError,
+    IcpProfileCreate,
+    IcpProfileNotFoundError,
+    IcpProfileRead,
+    IcpProfileService,
+    IcpProfileUpdate,
+)
 from app.scoring.repository import (
     MissingEntityProfileError,
     ScoringTargetNotFoundError,
 )
-from app.scoring.schemas import LeadListResponse, LeadScoreRead, LeadTier
+from app.scoring.schemas import (
+    LeadListResponse,
+    LeadScoreRead,
+    LeadTier,
+    LeadTypeLiteral,
+)
 from app.scoring.service import LeadScoringService
 from app.workers.queue import JobRecord, RedisJobQueue
 
@@ -51,6 +68,7 @@ def list_scored_leads(
     qualified_only: bool = Query(default=False),
     platform: str | None = Query(default=None, min_length=1, max_length=64),
     promoted_to_tier_a_only: bool = Query(default=False),
+    lead_type: LeadTypeLiteral | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     service: LeadScoringService = Depends(get_lead_scoring_service),
@@ -60,6 +78,7 @@ def list_scored_leads(
         qualified_only=qualified_only,
         platform=platform,
         promoted_to_tier_a_only=promoted_to_tier_a_only,
+        lead_type=lead_type,
         limit=limit,
         offset=offset,
     )
@@ -109,4 +128,67 @@ def get_entity_score(
     try:
         return service.get_score(public_id)
     except ScoringTargetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.get("/icp-profiles", response_model=list[IcpProfileRead])
+def list_icp_profiles(
+    service: IcpProfileService = Depends(get_icp_profile_service),
+) -> list[IcpProfileRead]:
+    return service.list_profiles()
+
+
+@router.get("/icp-profiles/active", response_model=IcpProfileRead)
+def get_active_icp_profile(
+    service: IcpProfileService = Depends(get_icp_profile_service),
+) -> IcpProfileRead:
+    return service.get_active_profile()
+
+
+@router.get("/icp-profiles/{profile_key}", response_model=IcpProfileRead)
+def get_icp_profile(
+    profile_key: str,
+    service: IcpProfileService = Depends(get_icp_profile_service),
+) -> IcpProfileRead:
+    try:
+        return service.get_profile_by_key(profile_key)
+    except IcpProfileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post(
+    "/icp-profiles",
+    response_model=IcpProfileRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_icp_profile(
+    payload: IcpProfileCreate,
+    service: IcpProfileService = Depends(get_icp_profile_service),
+) -> IcpProfileRead:
+    try:
+        return service.create_profile(payload)
+    except IcpProfileConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+
+@router.put("/icp-profiles/{profile_key}", response_model=IcpProfileRead)
+def update_icp_profile(
+    profile_key: str,
+    payload: IcpProfileUpdate,
+    service: IcpProfileService = Depends(get_icp_profile_service),
+) -> IcpProfileRead:
+    try:
+        return service.update_profile(profile_key, payload)
+    except IcpProfileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post("/icp-profiles/{profile_key}/activate", response_model=IcpProfileRead)
+def activate_icp_profile(
+    profile_key: str,
+    service: IcpProfileService = Depends(get_icp_profile_service),
+) -> IcpProfileRead:
+    try:
+        return service.activate_profile(profile_key)
+    except IcpProfileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

@@ -86,7 +86,13 @@ def test_crm_sync_qualified_deduplicates_idempotently_and_logs_status() -> None:
                 return httpx.Response(
                     200,
                     headers={"Content-Type": "text/html; charset=utf-8"},
-                    text="<html><body>Versand aus unserem eigenen Lager mit DHL und Hermes.</body></html>",
+                    text=(
+                        "<html><body>Versand aus unserem eigenen Lager mit DHL und Hermes. "
+                        "Wir versenden über 35 Pakete täglich. Lagermitarbeiter gesucht. "
+                        "EU-weiter Versand. Versandkostenfrei ab 45,00 €. "
+                        '<a href="/produkt/a">A</a>' * 12
+                        + "</body></html>"
+                    ),
                 )
         if host == "www.kanzlei-speyer-test.de" and path == "/":
             return httpx.Response(

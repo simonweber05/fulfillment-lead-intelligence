@@ -113,7 +113,10 @@ def test_analytics_overview_aggregates_funnel_tiers_platforms_and_cpql() -> None
                     headers={"Content-Type": "text/html; charset=utf-8"},
                     text=(
                         "<html><body>Versand aus unserem eigenen Lager mit DHL und Hermes. "
-                        "Versandkostenfrei ab 45,00 €.</body></html>"
+                        "Wir versenden über 35 Pakete täglich. Lagermitarbeiter gesucht. "
+                        "EU-weiter Versand. Versandkostenfrei ab 45,00 €. "
+                        '<a href="/produkt/a">A</a>' * 12
+                        + "</body></html>"
                     ),
                 )
 

@@ -71,6 +71,7 @@ class ScoringRepository:
         profile: EntityProfile,
         result: ScoringResult,
         scored_at: datetime,
+        icp_profile_key: str | None = None,
     ) -> LeadScore:
         existing_stmt = select(LeadScore).where(
             LeadScore.web_entity_id == web_entity.id
@@ -84,7 +85,13 @@ class ScoringRepository:
                 web_entity_id=web_entity.id,
                 entity_profile_id=profile.id,
                 scoring_version=result.scoring_version,
+                icp_profile_key=icp_profile_key,
                 total_score=result.total_score,
+                fit_score=result.fit_score,
+                intent_score=result.intent_score,
+                confidence_score=result.confidence_score,
+                lead_type=result.lead_type,
+                sales_recommendation=result.sales_recommendation,
                 previous_score=None,
                 score_delta=None,
                 tier=result.tier,
@@ -107,9 +114,15 @@ class ScoringRepository:
 
             lead_score.entity_profile_id = profile.id
             lead_score.scoring_version = result.scoring_version
+            lead_score.icp_profile_key = icp_profile_key
             lead_score.previous_score = prev_score
             lead_score.score_delta = score_delta
             lead_score.total_score = result.total_score
+            lead_score.fit_score = result.fit_score
+            lead_score.intent_score = result.intent_score
+            lead_score.confidence_score = result.confidence_score
+            lead_score.lead_type = result.lead_type
+            lead_score.sales_recommendation = result.sales_recommendation
             lead_score.previous_tier = prev_tier
             lead_score.tier = result.tier
             lead_score.promoted_to_tier_a = promoted
@@ -175,6 +188,7 @@ class ScoringRepository:
         qualified_only: bool = False,
         platform: str | None = None,
         promoted_to_tier_a_only: bool = False,
+        lead_type: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[tuple[LeadScore, WebEntity, Domain, EntityProfile]], int]:
@@ -187,6 +201,8 @@ class ScoringRepository:
             filters.append(func.lower(EntityProfile.detected_platform) == platform.strip().lower())
         if promoted_to_tier_a_only:
             filters.append(LeadScore.promoted_to_tier_a.is_(True))
+        if lead_type is not None:
+            filters.append(LeadScore.lead_type == lead_type)
 
         count_stmt = (
             select(func.count(LeadScore.id))

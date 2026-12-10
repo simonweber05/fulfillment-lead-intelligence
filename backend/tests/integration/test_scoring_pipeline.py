@@ -134,7 +134,10 @@ def test_end_to_end_scoring_pipeline_worker_kpis_filtering_and_exclusions() -> N
                     headers={"Content-Type": "text/html; charset=utf-8"},
                     text=(
                         "<html><body>Versand aus unserem eigenen Lager mit DHL und Hermes. "
-                        "Versandkostenfrei ab 45,00 €.</body></html>"
+                        "Wir versenden über 35 Pakete täglich. Lagermitarbeiter gesucht. "
+                        "EU-weiter Versand. Versandkostenfrei ab 45,00 €. "
+                        '<a href="/produkt/a">A</a>' * 12
+                        + "</body></html>"
                     ),
                 )
 
@@ -234,9 +237,13 @@ def test_end_to_end_scoring_pipeline_worker_kpis_filtering_and_exclusions() -> N
         score_resp = client.get(f"/api/v1/scoring/entities/{shop_entity_id}/score")
         assert score_resp.status_code == 200
         score_data = score_resp.json()
-        assert score_data["scoring_version"] == "icp_v1"
+        assert score_data["scoring_version"] == "icp_v2"
         assert score_data["tier"] == "A"
         assert score_data["is_qualified_lead"] is True
+        assert score_data["lead_type"] == "new_fulfillment"
+        assert Decimal(score_data["fit_score"]) >= Decimal("75.00")
+        assert Decimal(score_data["intent_score"]) >= Decimal("70.00")
+        assert Decimal(score_data["confidence_score"]) >= Decimal("80.00")
         assert Decimal(score_data["total_score"]) >= Decimal("75.00")
         assert len(score_data["score_reasons"]) >= 8
 

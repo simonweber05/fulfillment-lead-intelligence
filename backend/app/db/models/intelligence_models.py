@@ -7,6 +7,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Integer,
     Numeric,
     String,
     Text,
@@ -26,6 +27,8 @@ signal_category_enum = ENUM(
     "shipping_carrier",
     "fulfillment_indicator",
     "catalog_scale",
+    "marketplace",
+    "growth_signal",
     name="signal_category",
     schema="intelligence",
     create_type=False,
@@ -103,6 +106,19 @@ class EntityProfile(Base):
     country_code: Mapped[str | None] = mapped_column(String(2))
     shipping_carriers: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     fulfillment_signals: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    fulfillment_status: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    fulfillment_status_evidence_type: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="unknown"
+    )
+    daily_parcel_volume: Mapped[int | None] = mapped_column(Integer)
+    parcel_volume_range: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    parcel_volume_evidence_type: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="unknown"
+    )
+    warehouse_type: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    return_process: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    marketplaces: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    growth_signals: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     estimated_sku_bucket: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
     extracted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -146,6 +162,7 @@ class ExtractionEvidence(Base):
     signal_category: Mapped[str] = mapped_column(signal_category_enum, nullable=False)
     signal_key: Mapped[str] = mapped_column(String(80), nullable=False)
     signal_value: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_type: Mapped[str] = mapped_column(String(16), nullable=False, default="verified")
     confidence: Mapped[Decimal] = mapped_column(
         Numeric(4, 3),
         nullable=False,
@@ -185,12 +202,30 @@ class LeadScore(Base):
         ForeignKey("intelligence.entity_profiles.id", ondelete="CASCADE"),
         nullable=False,
     )
-    scoring_version: Mapped[str] = mapped_column(String(32), nullable=False, default="icp_v1")
+    scoring_version: Mapped[str] = mapped_column(String(32), nullable=False, default="icp_v2")
+    icp_profile_key: Mapped[str | None] = mapped_column(String(64))
     total_score: Mapped[Decimal] = mapped_column(
         Numeric(5, 2),
         nullable=False,
         default=Decimal("0.00"),
     )
+    fit_score: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2),
+        nullable=False,
+        default=Decimal("0.00"),
+    )
+    intent_score: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2),
+        nullable=False,
+        default=Decimal("0.00"),
+    )
+    confidence_score: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2),
+        nullable=False,
+        default=Decimal("0.00"),
+    )
+    lead_type: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    sales_recommendation: Mapped[str | None] = mapped_column(Text)
     previous_score: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     score_delta: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
     tier: Mapped[str] = mapped_column(lead_tier_enum, nullable=False)
@@ -239,5 +274,24 @@ class CrmSyncRecord(Base):
     payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     last_error: Mapped[str | None] = mapped_column(Text)
     synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class IcpProfile(Base):
+    __tablename__ = "icp_profiles"
+    __table_args__ = {"schema": "intelligence"}
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    public_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=False,
+        server_default=text("gen_random_uuid()"),
+    )
+    profile_key: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    display_name: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    config: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

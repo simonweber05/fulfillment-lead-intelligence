@@ -111,6 +111,17 @@ class ExtractionRepository:
         profile.country_code = company_res.country_code
         profile.shipping_carriers = fulfillment_res.shipping_carriers
         profile.fulfillment_signals = fulfillment_res.fulfillment_signals
+        profile.fulfillment_status = fulfillment_res.fulfillment_status
+        profile.fulfillment_status_evidence_type = (
+            fulfillment_res.fulfillment_status_evidence_type
+        )
+        profile.daily_parcel_volume = fulfillment_res.daily_parcel_volume
+        profile.parcel_volume_range = fulfillment_res.parcel_volume_range
+        profile.parcel_volume_evidence_type = fulfillment_res.parcel_volume_evidence_type
+        profile.warehouse_type = fulfillment_res.warehouse_type
+        profile.return_process = fulfillment_res.return_process
+        profile.marketplaces = fulfillment_res.marketplaces
+        profile.growth_signals = fulfillment_res.growth_signals
         profile.estimated_sku_bucket = fulfillment_res.estimated_sku_bucket
         profile.extracted_at = extracted_at
         self._db.flush()
@@ -131,6 +142,7 @@ class ExtractionRepository:
                     signal_category=ev.signal_category,
                     signal_key=ev.signal_key,
                     signal_value=ev.signal_value,
+                    evidence_type=ev.evidence_type,
                     confidence=ev.confidence,
                     source_url=ev.source_url,
                     page_category=ev.page_category,

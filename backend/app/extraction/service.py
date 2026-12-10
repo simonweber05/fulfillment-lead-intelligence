@@ -7,7 +7,12 @@ from app.db.models.intelligence_models import EntityProfile
 from app.extraction.fulfillment_extractor import extract_fulfillment_signals
 from app.extraction.imprint_extractor import extract_company_identity
 from app.extraction.repository import ExtractionRepository
-from app.extraction.schemas import DecisionMakerRead, EntityProfileRead, ExtractionEvidenceRead
+from app.extraction.schemas import (
+    DecisionMakerRead,
+    EntityProfileRead,
+    ExtractionEvidenceRead,
+    GrowthSignalRead,
+)
 from app.extraction.shop_detector import detect_shop_and_platform
 from app.extraction.types import PageSnapshotInput
 
@@ -46,6 +51,17 @@ class EntityExtractionService:
             country_code=profile.country_code,
             shipping_carriers=list(profile.shipping_carriers),
             fulfillment_signals=dict(profile.fulfillment_signals),
+            fulfillment_status=profile.fulfillment_status,
+            fulfillment_status_evidence_type=profile.fulfillment_status_evidence_type,
+            daily_parcel_volume=profile.daily_parcel_volume,
+            parcel_volume_range=profile.parcel_volume_range,
+            parcel_volume_evidence_type=profile.parcel_volume_evidence_type,
+            warehouse_type=profile.warehouse_type,
+            return_process=profile.return_process,
+            marketplaces=list(profile.marketplaces or []),
+            growth_signals=[
+                GrowthSignalRead.model_validate(gs) for gs in (profile.growth_signals or [])
+            ],
             estimated_sku_bucket=profile.estimated_sku_bucket,
             extracted_at=profile.extracted_at,
             evidences=[ExtractionEvidenceRead.model_validate(ev) for ev in profile.evidences],

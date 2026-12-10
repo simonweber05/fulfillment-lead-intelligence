@@ -17,6 +17,7 @@ from app.discovery.scheduler import DiscoveryService
 from app.domain_registry.service import DomainRegistryService
 from app.extraction.service import EntityExtractionService
 from app.pipeline.service import LeadPipelineService
+from app.scoring.icp_profile import IcpProfileService
 from app.scoring.service import LeadScoringService
 from app.workers.queue import RedisJobQueue
 
@@ -69,6 +70,12 @@ def get_lead_scoring_service(
     db: Session = Depends(get_db),
 ) -> LeadScoringService:
     return LeadScoringService(db=db)
+
+
+def get_icp_profile_service(
+    db: Session = Depends(get_db),
+) -> IcpProfileService:
+    return IcpProfileService(db=db)
 
 
 def get_lead_pipeline_service(

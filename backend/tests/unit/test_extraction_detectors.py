@@ -153,3 +153,106 @@ def test_extracts_inhaber_and_vorstand_decision_makers() -> None:
         {"name": "Peter Klein", "role": "Inhaber"},
         {"name": "Prof. Dr. Klaus Bergmann", "role": "Vorstand"},
     ]
+
+
+def test_carrier_alone_does_not_infer_self_fulfillment_or_volume() -> None:
+    pages = [
+        PageSnapshotInput(
+            fetched_page_id=10,
+            page_category="shipping",
+            url="https://www.beispiel-shop.de/versand",
+            title="Versand",
+            meta_description=None,
+            text_content="Wir versenden mit DHL Paket innerhalb Deutschlands.",
+            html_snapshot="<html><body>Versand mit DHL</body></html>",
+        )
+    ]
+
+    res = extract_fulfillment_signals(pages)
+    assert res.shipping_carriers == ["DHL"]
+    assert res.fulfillment_status == "unknown"
+    assert res.fulfillment_status_evidence_type == "unknown"
+    assert res.parcel_volume_range == "unknown"
+    assert res.parcel_volume_evidence_type == "unknown"
+    assert res.daily_parcel_volume is None
+    assert all(ev.evidence_type == "verified" for ev in res.evidences)
+
+
+def test_classifies_self_fulfillment_marketplaces_growth_and_returns() -> None:
+    pages = [
+        PageSnapshotInput(
+            fetched_page_id=11,
+            page_category="shipping",
+            url="https://www.kaffee-speyer.de/versand",
+            title="Versand & Retouren",
+            meta_description=None,
+            text_content=(
+                "Versand direkt aus unserem eigenen Lager mit DHL und DPD. "
+                "Lieferzeit 1-2 Werktage. Rücksendungen bitte an unsere Firmenadresse. "
+                "Wir versenden über 35 Pakete täglich."
+            ),
+            html_snapshot=(
+                '<a href="/produkt/a">A</a>' * 15
+                + '<a href="https://www.amazon.de/shops/kaffee-speyer">Amazon</a>'
+                + '<a href="https://www.ebay.de/str/kaffee-speyer">eBay</a>'
+            ),
+        ),
+        PageSnapshotInput(
+            fetched_page_id=12,
+            page_category="careers",
+            url="https://www.kaffee-speyer.de/karriere",
+            title="Karriere",
+            meta_description=None,
+            text_content="Wir stellen ein: Lagermitarbeiter (m/w/d) in Vollzeit gesucht. B2B-Shop für Händleranfragen.",
+            html_snapshot="<html><body>Karriere</body></html>",
+        ),
+    ]
+
+    res = extract_fulfillment_signals(pages)
+    assert res.fulfillment_status == "self_fulfilled"
+    assert res.fulfillment_status_evidence_type == "verified"
+    assert res.warehouse_type == "own_warehouse"
+    assert res.return_process == "inhouse"
+    assert res.daily_parcel_volume == 35
+    assert res.parcel_volume_range == "25-50"
+    assert res.parcel_volume_evidence_type == "verified"
+    assert "Amazon" in res.marketplaces
+    assert "eBay" in res.marketplaces
+    growth_keys = {g["key"] for g in res.growth_signals}
+    assert {"hiring_logistics", "hiring_general", "b2b_wholesale"} <= growth_keys
+
+
+def test_classifies_mixed_and_external_3pl_fulfillment_statuses() -> None:
+    mixed_pages = [
+        PageSnapshotInput(
+            fetched_page_id=13,
+            page_category="shipping",
+            url="https://www.hybrid-shop.de/versand",
+            title="Versand",
+            meta_description=None,
+            text_content=(
+                "Kleinserien kommen aus unserem eigenen Lager, Standardartikel über Amazon FBA."
+            ),
+            html_snapshot="<html><body>Versand</body></html>",
+        )
+    ]
+    mixed = extract_fulfillment_signals(mixed_pages)
+    assert mixed.fulfillment_status == "mixed"
+    assert mixed.fulfillment_status_evidence_type == "inferred"
+
+    ext_pages = [
+        PageSnapshotInput(
+            fetched_page_id=14,
+            page_category="returns",
+            url="https://www.extern-shop.de/retoure",
+            title="Retouren",
+            meta_description=None,
+            text_content="Unser Fulfillment-Partner übernimmt Versand und Retourenzentrum.",
+            html_snapshot="<html><body>Retoure</body></html>",
+        )
+    ]
+    ext = extract_fulfillment_signals(ext_pages)
+    assert ext.fulfillment_status == "3pl"
+    assert ext.fulfillment_status_evidence_type == "verified"
+    assert ext.warehouse_type == "external"
+    assert ext.return_process == "external"

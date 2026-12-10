@@ -4,6 +4,7 @@ from app.db.models.intelligence_models import (
     CrmSyncRecord,
     EntityProfile,
     ExtractionEvidence,
+    IcpProfile,
     LeadScore,
 )
 from app.db.models.registry_models import (
@@ -28,6 +29,7 @@ __all__ = [
     "EntityProfile",
     "ExtractionEvidence",
     "FetchedPage",
+    "IcpProfile",
     "LeadScore",
     "WebEntity",
 ]

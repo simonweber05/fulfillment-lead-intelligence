@@ -6,6 +6,7 @@ import uuid
 from pydantic import BaseModel, ConfigDict, Field
 
 LeadTier = Literal["A", "B", "C", "D", "disqualified"]
+LeadTypeLiteral = Literal["new_fulfillment", "fulfillment_switch", "unknown"]
 
 
 class ScoreReasonRead(BaseModel):
@@ -22,7 +23,13 @@ class LeadScoreRead(BaseModel):
     web_entity_public_id: uuid.UUID
     entity_profile_public_id: uuid.UUID
     scoring_version: str
+    icp_profile_key: str | None = None
     total_score: Decimal
+    fit_score: Decimal = Decimal("0.00")
+    intent_score: Decimal = Decimal("0.00")
+    confidence_score: Decimal = Decimal("0.00")
+    lead_type: LeadTypeLiteral = "unknown"
+    sales_recommendation: str | None = None
     previous_score: Decimal | None = None
     score_delta: Decimal | None = None
     tier: LeadTier
@@ -47,8 +54,16 @@ class LeadListItemRead(BaseModel):
     city: str | None
     contact_emails: list[str] = Field(default_factory=list)
     shipping_carriers: list[str] = Field(default_factory=list)
+    fulfillment_status: str = "unknown"
+    parcel_volume_range: str = "unknown"
     scoring_version: str
+    icp_profile_key: str | None = None
     total_score: Decimal
+    fit_score: Decimal = Decimal("0.00")
+    intent_score: Decimal = Decimal("0.00")
+    confidence_score: Decimal = Decimal("0.00")
+    lead_type: LeadTypeLiteral = "unknown"
+    sales_recommendation: str | None = None
     previous_score: Decimal | None = None
     score_delta: Decimal | None = None
     tier: LeadTier

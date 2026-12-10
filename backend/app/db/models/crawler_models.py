@@ -32,6 +32,8 @@ page_category_enum = ENUM(
     "imprint",
     "contact",
     "shipping",
+    "returns",
+    "careers",
     "shop_catalog",
     "privacy",
     "other",

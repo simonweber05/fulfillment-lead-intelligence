@@ -1,10 +1,18 @@
 from decimal import Decimal
 
+from pydantic import ValidationError
+import pytest
+
 from app.scoring.engine import SCORING_VERSION, ScoringInput, evaluate_icp_score
+from app.scoring.icp_profile import (
+    FitWeightsConfig,
+    IcpProfileConfig,
+    TierThresholdsConfig,
+)
 
 
 def test_scores_ideal_icp_shop_as_tier_a_qualified_lead() -> None:
-    scoring_input = ScoringInput(
+    inp = ScoringInput(
         domain_lifecycle_status="active",
         has_active_exclusion=False,
         is_ecommerce_shop=True,
@@ -12,113 +20,65 @@ def test_scores_ideal_icp_shop_as_tier_a_qualified_lead() -> None:
         detected_platform="shopify",
         is_german_relevant=True,
         legal_form="GmbH",
-        vat_id="DE312456789",
-        registration_number="HRB 68123",
+        vat_id="DE123456789",
+        registration_number="HRB 12345",
         postal_code="67346",
         city="Speyer",
-        contact_emails=["kontakt@pfalz-roesterei.de"],
-        contact_phones=["+49 6232 123456"],
-        shipping_carriers=["DHL", "DPD", "Hermes"],
+        contact_emails=["info@pfalz-shop.de"],
+        contact_phones=["+49 6232 12345"],
+        decision_makers=[{"name": "Max Mustermann", "role": "Geschäftsführer"}],
+        shipping_carriers=["DHL", "DPD", "GLS"],
         fulfillment_signals={
             "self_fulfillment_hint": True,
+            "fast_dispatch_hint": True,
             "international_shipping": True,
             "free_shipping_threshold_eur": 49.0,
         },
+        fulfillment_status="self_fulfilled",
+        fulfillment_status_evidence_type="verified",
+        daily_parcel_volume=35,
+        parcel_volume_range="25-50",
+        parcel_volume_evidence_type="verified",
+        warehouse_type="own_warehouse",
+        return_process="inhouse",
+        marketplaces=["Amazon", "eBay"],
+        growth_signals=[
+            {"key": "hiring_logistics", "label": "Sucht Lager-/Versandpersonal"},
+            {"key": "b2b_wholesale", "label": "B2B-Kanal"},
+        ],
         estimated_sku_bucket="small_26_250",
     )
 
-    result = evaluate_icp_score(scoring_input)
-
+    result = evaluate_icp_score(inp)
     assert result.scoring_version == SCORING_VERSION
+    assert result.fit_score == Decimal("100.00")
+    assert result.intent_score == Decimal("100.00")
+    assert result.confidence_score >= Decimal("95.00")
+    assert result.total_score >= Decimal("95.00")
     assert result.tier == "A"
     assert result.is_qualified_lead is True
+    assert result.lead_type == "new_fulfillment"
     assert result.disqualification_reasons == []
+    assert "Priorität A" in result.sales_recommendation
     assert result.dimension_scores == {
-        "shop_fit": 25.0,
-        "platform_fit": 20.0,
-        "geo_legal_fit": 20.0,
-        "fulfillment_need": 25.0,
-        "reachability_data_quality": 10.0,
-    }
-    assert result.total_score == Decimal("100.00")
-    reason_dimensions = {reason.dimension for reason in result.score_reasons}
-    assert reason_dimensions == {
-        "shop_fit",
-        "platform_fit",
-        "geo_legal_fit",
-        "fulfillment_need",
-        "reachability_data_quality",
+        "outsourcing_potential": 30.0,
+        "shipping_volume": 25.0,
+        "product_storage_fit": 15.0,
+        "geographic_fit": 15.0,
+        "growth_potential": 10.0,
+        "decision_maker_reachability": 5.0,
     }
 
 
-def test_applies_platform_tiers_external_3pl_malus_and_tier_thresholds() -> None:
-    # Tier B (>= 60): 20 (shop) + 13 (magento) + 16 (geo) + 12 (fulfillment w/ 3PL) + 8 = 69
-    tier_b_input = ScoringInput(
+def test_missing_data_never_earns_positive_points_and_distinguishes_switch_leads() -> None:
+    # 1. Shop ohne Fulfillment-, Volumen-, Plattform- und Wachstumsdaten -> kein Tier A/B
+    sparse_shop = ScoringInput(
         domain_lifecycle_status="active",
         has_active_exclusion=False,
         is_ecommerce_shop=True,
-        shop_confidence=Decimal("0.750"),
-        detected_platform="magento",
+        shop_confidence=Decimal("0.850"),
+        detected_platform=None,
         is_german_relevant=True,
-        legal_form="GmbH",
-        vat_id="DE111222333",
-        registration_number=None,
-        postal_code="20095",
-        city="Hamburg",
-        contact_emails=["shop@example.de"],
-        contact_phones=[],
-        shipping_carriers=["DHL", "UPS"],  # min(7, 4+2) = 6
-        fulfillment_signals={
-            "self_fulfillment_hint": True,  # +12
-            "fast_dispatch_hint": True,  # +4
-            "external_3pl_hint": True,  # -10 -> 12+6+4-10 = 12 -> total 20+13+16+12+8 = 69
-        },
-        estimated_sku_bucket="unknown",
-    )
-    res_b = evaluate_icp_score(tier_b_input)
-    assert res_b.dimension_scores["shop_fit"] == 20.0
-    assert res_b.dimension_scores["platform_fit"] == 13.0
-    assert res_b.dimension_scores["geo_legal_fit"] == 16.0
-    assert res_b.dimension_scores["fulfillment_need"] == 12.0
-    assert res_b.dimension_scores["reachability_data_quality"] == 8.0
-    assert res_b.total_score == Decimal("69.00")
-    assert res_b.tier == "B"
-    assert res_b.is_qualified_lead is True
-
-    # Tier C (40..59.99) mit Clamp auf 0 bei external_3pl_hint ohne positive Fulfillment-Signale
-    tier_c_input = ScoringInput(
-        domain_lifecycle_status="active",
-        has_active_exclusion=False,
-        is_ecommerce_shop=True,
-        shop_confidence=Decimal("0.880"),  # 25
-        detected_platform="wix",  # 7 (sonstige Plattform)
-        is_german_relevant=True,  # 6
-        legal_form=None,
-        vat_id=None,
-        registration_number=None,
-        postal_code=None,
-        city=None,
-        contact_emails=["hi@example.de"],  # 5
-        contact_phones=[],
-        shipping_carriers=[],
-        fulfillment_signals={"external_3pl_hint": True},  # -10 clamped -> 0
-        estimated_sku_bucket="micro_1_25",
-    )
-    res_c = evaluate_icp_score(tier_c_input)
-    assert res_c.dimension_scores["platform_fit"] == 7.0
-    assert res_c.dimension_scores["fulfillment_need"] == 0.0
-    assert res_c.total_score == Decimal("43.00")
-    assert res_c.tier == "C"
-    assert res_c.is_qualified_lead is False
-
-    # Tier D (< 40) mit unbekannter Plattform (4 Pkt.) und geringer Shop-Konfidenz
-    tier_d_input = ScoringInput(
-        domain_lifecycle_status="active",
-        has_active_exclusion=False,
-        is_ecommerce_shop=True,
-        shop_confidence=Decimal("0.600"),  # 15
-        detected_platform=None,  # 4
-        is_german_relevant=True,  # 6
         legal_form=None,
         vat_id=None,
         registration_number=None,
@@ -126,15 +86,57 @@ def test_applies_platform_tiers_external_3pl_malus_and_tier_thresholds() -> None
         city=None,
         contact_emails=[],
         contact_phones=[],
-        shipping_carriers=[],
+        shipping_carriers=["DHL"],
         fulfillment_signals={},
+        fulfillment_status="unknown",
+        fulfillment_status_evidence_type="unknown",
+        parcel_volume_range="unknown",
+        parcel_volume_evidence_type="unknown",
         estimated_sku_bucket="unknown",
     )
-    res_d = evaluate_icp_score(tier_d_input)
-    assert res_d.dimension_scores["platform_fit"] == 4.0
-    assert res_d.total_score == Decimal("25.00")
-    assert res_d.tier == "D"
-    assert res_d.is_qualified_lead is False
+    sparse_res = evaluate_icp_score(sparse_shop)
+    assert sparse_res.dimension_scores["outsourcing_potential"] == 0.0
+    assert sparse_res.dimension_scores["shipping_volume"] == 0.0
+    assert sparse_res.dimension_scores["product_storage_fit"] == 0.0
+    assert sparse_res.dimension_scores["growth_potential"] == 0.0
+    assert sparse_res.dimension_scores["decision_maker_reachability"] == 0.0
+    assert sparse_res.lead_type == "unknown"
+    assert sparse_res.tier == "D"
+    assert sparse_res.is_qualified_lead is False
+    assert sparse_res.confidence_score < Decimal("40.00")
+
+    # 2. Bestehender 3PL-Kunde mit Wechsel-Indizien -> lead_type = fulfillment_switch
+    switch_shop = ScoringInput(
+        domain_lifecycle_status="active",
+        has_active_exclusion=False,
+        is_ecommerce_shop=True,
+        shop_confidence=Decimal("0.920"),
+        detected_platform="shopware",
+        is_german_relevant=True,
+        legal_form="GmbH",
+        vat_id="DE999888777",
+        registration_number="HRB 54321",
+        postal_code="68161",
+        city="Mannheim",
+        contact_emails=["logistik@switch-shop.de"],
+        contact_phones=["+49 621 99999"],
+        decision_makers=[{"name": "Lisa Weber", "role": "Geschäftsführerin"}],
+        shipping_carriers=["DHL", "DPD"],
+        fulfillment_signals={"external_3pl_hint": True, "international_shipping": True},
+        fulfillment_status="3pl",
+        fulfillment_status_evidence_type="verified",
+        parcel_volume_range="50-100",
+        parcel_volume_evidence_type="estimated",
+        warehouse_type="external",
+        marketplaces=["Amazon", "Kaufland"],
+        growth_signals=[{"key": "international_expansion", "label": "International"}],
+        estimated_sku_bucket="medium_251_2500",
+    )
+    switch_res = evaluate_icp_score(switch_shop)
+    assert switch_res.lead_type == "fulfillment_switch"
+    assert switch_res.fit_score > Decimal("50.00")
+    assert switch_res.intent_score >= Decimal("50.00")
+    assert "Fulfillment Switch" in switch_res.sales_recommendation
 
 
 def test_disqualifies_leads_via_gatekeeper_rules() -> None:
@@ -154,6 +156,8 @@ def test_disqualifies_leads_via_gatekeeper_rules() -> None:
         "contact_phones": ["+49 6232 11111"],
         "shipping_carriers": ["DHL"],
         "fulfillment_signals": {"self_fulfillment_hint": True},
+        "fulfillment_status": "self_fulfilled",
+        "fulfillment_status_evidence_type": "verified",
         "estimated_sku_bucket": "small_26_250",
     }
 
@@ -169,6 +173,71 @@ def test_disqualifies_leads_via_gatekeeper_rules() -> None:
         res = evaluate_icp_score(ScoringInput(**{**base_kwargs, **overrides}))
         assert res.tier == "disqualified"
         assert res.total_score == Decimal("0.00")
+        assert res.fit_score == Decimal("0.00")
+        assert res.intent_score == Decimal("0.00")
+        assert res.confidence_score == Decimal("0.00")
         assert res.is_qualified_lead is False
         assert expected_reason in res.disqualification_reasons
         assert all(score == 0.0 for score in res.dimension_scores.values())
+
+
+def test_custom_icp_profile_config_changes_scoring_without_code_changes() -> None:
+    sample = ScoringInput(
+        domain_lifecycle_status="active",
+        has_active_exclusion=False,
+        is_ecommerce_shop=True,
+        shop_confidence=Decimal("0.900"),
+        detected_platform="magento",
+        is_german_relevant=True,
+        legal_form="GmbH",
+        vat_id="DE123456789",
+        registration_number=None,
+        postal_code="80331",
+        city="München",
+        contact_emails=["info@munich-shop.de"],
+        contact_phones=[],
+        shipping_carriers=["DHL"],
+        fulfillment_signals={"self_fulfillment_hint": True},
+        fulfillment_status="self_fulfilled",
+        fulfillment_status_evidence_type="verified",
+        estimated_sku_bucket="small_26_250",
+    )
+
+    default_res = evaluate_icp_score(sample)
+
+    custom_profile = IcpProfileConfig(
+        regional_postal_prefixes=["80", "81"],
+        core_wms_platforms=["magento", "shopify"],
+        fit_weights=FitWeightsConfig(
+            outsourcing_potential=25.0,
+            shipping_volume=20.0,
+            product_storage_fit=25.0,
+            geographic_fit=20.0,
+            growth_potential=5.0,
+            decision_maker_reachability=5.0,
+        ),
+        tier_thresholds=TierThresholdsConfig(
+            tier_a_min=85.0,
+            tier_b_min=70.0,
+            tier_c_min=50.0,
+        ),
+    )
+    custom_res = evaluate_icp_score(sample, profile_config=custom_profile)
+
+    assert custom_res.dimension_scores["product_storage_fit"] > default_res.dimension_scores[
+        "product_storage_fit"
+    ]
+    assert custom_res.dimension_scores["geographic_fit"] > default_res.dimension_scores[
+        "geographic_fit"
+    ]
+    assert custom_res.fit_score > default_res.fit_score
+
+    with pytest.raises(ValidationError):
+        FitWeightsConfig(
+            outsourcing_potential=50.0,
+            shipping_volume=50.0,
+            product_storage_fit=10.0,
+            geographic_fit=0.0,
+            growth_potential=0.0,
+            decision_maker_reachability=0.0,
+        )

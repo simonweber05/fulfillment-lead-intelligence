@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.db.models.intelligence_models import LeadScore
 from app.scoring.engine import ScoringInput, evaluate_icp_score
 from app.scoring.export import LeadExportRow, serialize_leads_to_csv
+from app.scoring.icp_profile import IcpProfileService
 from app.scoring.repository import ScoringRepository
 from app.scoring.schemas import (
     LeadListItemRead,
@@ -21,6 +22,7 @@ class LeadScoringService:
     def __init__(self, db: Session) -> None:
         self._db = db
         self._repo = ScoringRepository(db)
+        self._icp_profiles = IcpProfileService(db)
 
     @staticmethod
     def _to_score_read(
@@ -33,7 +35,13 @@ class LeadScoringService:
             web_entity_public_id=web_entity_public_id,
             entity_profile_public_id=entity_profile_public_id,
             scoring_version=lead_score.scoring_version,
+            icp_profile_key=lead_score.icp_profile_key,
             total_score=lead_score.total_score,
+            fit_score=lead_score.fit_score,
+            intent_score=lead_score.intent_score,
+            confidence_score=lead_score.confidence_score,
+            lead_type=lead_score.lead_type,  # type: ignore[arg-type]
+            sales_recommendation=lead_score.sales_recommendation,
             previous_score=lead_score.previous_score,
             score_delta=lead_score.score_delta,
             tier=lead_score.tier,  # type: ignore[arg-type]
@@ -67,12 +75,23 @@ class LeadScoringService:
             city=profile.city,
             contact_emails=list(profile.contact_emails),
             contact_phones=list(profile.contact_phones),
+            decision_makers=list(profile.decision_makers or []),
             shipping_carriers=list(profile.shipping_carriers),
             fulfillment_signals=dict(profile.fulfillment_signals),
+            fulfillment_status=profile.fulfillment_status,
+            fulfillment_status_evidence_type=profile.fulfillment_status_evidence_type,
+            daily_parcel_volume=profile.daily_parcel_volume,
+            parcel_volume_range=profile.parcel_volume_range,
+            parcel_volume_evidence_type=profile.parcel_volume_evidence_type,
+            warehouse_type=profile.warehouse_type,
+            return_process=profile.return_process,
+            marketplaces=list(profile.marketplaces or []),
+            growth_signals=list(profile.growth_signals or []),
             estimated_sku_bucket=profile.estimated_sku_bucket,
         )
 
-        result = evaluate_icp_score(scoring_input)
+        active_profile_key, active_profile_config = self._icp_profiles.get_active_config()
+        result = evaluate_icp_score(scoring_input, profile_config=active_profile_config)
         scored_at = datetime.now(timezone.utc)
 
         try:
@@ -82,6 +101,7 @@ class LeadScoringService:
                 profile=profile,
                 result=result,
                 scored_at=scored_at,
+                icp_profile_key=active_profile_key,
             )
             self._db.commit()
         except Exception:
@@ -103,6 +123,7 @@ class LeadScoringService:
         qualified_only: bool = False,
         platform: str | None = None,
         promoted_to_tier_a_only: bool = False,
+        lead_type: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> LeadListResponse:
@@ -111,6 +132,7 @@ class LeadScoringService:
             qualified_only=qualified_only,
             platform=platform,
             promoted_to_tier_a_only=promoted_to_tier_a_only,
+            lead_type=lead_type,
             limit=limit,
             offset=offset,
         )
@@ -127,8 +149,16 @@ class LeadScoringService:
                 city=profile.city,
                 contact_emails=list(profile.contact_emails),
                 shipping_carriers=list(profile.shipping_carriers),
+                fulfillment_status=profile.fulfillment_status,
+                parcel_volume_range=profile.parcel_volume_range,
                 scoring_version=score.scoring_version,
+                icp_profile_key=score.icp_profile_key,
                 total_score=score.total_score,
+                fit_score=score.fit_score,
+                intent_score=score.intent_score,
+                confidence_score=score.confidence_score,
+                lead_type=score.lead_type,  # type: ignore[arg-type]
+                sales_recommendation=score.sales_recommendation,
                 previous_score=score.previous_score,
                 score_delta=score.score_delta,
                 tier=score.tier,  # type: ignore[arg-type]
