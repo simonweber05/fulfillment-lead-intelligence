@@ -228,3 +228,5 @@ def test_dashboard_serves_html_ui() -> None:
         assert "bulk-action-bar" in resp.text
         assert "btn-bulk-crm" in resp.text
         assert "btn-bulk-exclude" in resp.text
+        assert "confirm-modal-backdrop" in resp.text
+        assert "toast-close" in resp.text

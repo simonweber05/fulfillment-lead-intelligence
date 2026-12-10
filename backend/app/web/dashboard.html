@@ -230,12 +230,79 @@
       border-radius: var(--radius);
       font-size: 0.9rem;
       font-weight: 500;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
     }
 
-    .toast.visible { display: block; }
+    .toast.visible { display: flex; }
     .toast.success { background: var(--success-bg); color: var(--success-text); border: 1px solid #86efac; }
     .toast.error { background: var(--danger-bg); color: var(--danger-text); border: 1px solid #fca5a5; }
     .toast.info { background: var(--info-bg); color: var(--info-text); border: 1px solid #93c5fd; }
+
+    .toast-close {
+      border: none;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      font-size: 1.1rem;
+      line-height: 1;
+      padding: 2px 6px;
+      border-radius: 6px;
+      opacity: 0.75;
+      flex-shrink: 0;
+    }
+
+    .toast-close:hover {
+      opacity: 1;
+      background: rgba(15, 23, 42, 0.08);
+    }
+
+    /* Confirmation Modal */
+    .confirm-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 80;
+    }
+
+    .confirm-backdrop.open { display: flex; }
+
+    .confirm-dialog {
+      width: min(440px, 100%);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px 24px;
+      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .confirm-dialog h3 {
+      margin: 0;
+      font-size: 1.05rem;
+      color: var(--text);
+    }
+
+    .confirm-dialog p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .confirm-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 6px;
+    }
 
     .queue-banner {
       display: none;
@@ -1609,7 +1676,10 @@
   </header>
 
   <main>
-    <div id="toast" class="toast" role="status"></div>
+    <div id="toast" class="toast" role="status">
+      <span id="toast-message"></span>
+      <button type="button" id="toast-close" class="toast-close" aria-label="Meldung schließen" title="Schließen">&times;</button>
+    </div>
 
     <div id="queue-banner" class="queue-banner">
       <div>
@@ -2205,6 +2275,18 @@
   </main>
   </div>
 
+  <!-- Confirmation Modal for destructive actions -->
+  <div id="confirm-modal-backdrop" class="confirm-backdrop" aria-hidden="true">
+    <div class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-message">
+      <h3 id="confirm-modal-title">Aktion bestätigen</h3>
+      <p id="confirm-modal-message"></p>
+      <div class="confirm-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-confirm-cancel">Abbrechen</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-confirm-ok">Bestätigen</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Evidence & Score Inspector Drawer -->
   <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true">
     <aside class="drawer" role="dialog" aria-label="Lead-Details und Evidenzen">
@@ -2320,11 +2402,53 @@
 
     function showToast(message, type = "success") {
       const el = document.getElementById("toast");
-      el.textContent = message;
+      const msgEl = document.getElementById("toast-message");
+      if (msgEl) msgEl.textContent = message;
+      else el.textContent = message;
       el.className = `toast visible ${type}`;
       clearTimeout(window.__toastTimer);
       window.__toastTimer = setTimeout(() => el.classList.remove("visible"), 7000);
     }
+
+    document.getElementById("toast-close").addEventListener("click", () => {
+      document.getElementById("toast").classList.remove("visible");
+      clearTimeout(window.__toastTimer);
+    });
+
+    let confirmResolver = null;
+    function closeConfirmModal(result) {
+      const backdrop = document.getElementById("confirm-modal-backdrop");
+      if (backdrop) {
+        backdrop.classList.remove("open");
+        backdrop.setAttribute("aria-hidden", "true");
+      }
+      if (confirmResolver) {
+        const resolve = confirmResolver;
+        confirmResolver = null;
+        resolve(result);
+      }
+    }
+
+    function confirmAction({ title, message, confirmLabel = "Bestätigen", danger = true }) {
+      return new Promise((resolve) => {
+        confirmResolver = resolve;
+        const backdrop = document.getElementById("confirm-modal-backdrop");
+        document.getElementById("confirm-modal-title").textContent = title;
+        document.getElementById("confirm-modal-message").textContent = message;
+        const okBtn = document.getElementById("btn-confirm-ok");
+        okBtn.textContent = confirmLabel;
+        okBtn.className = danger ? "btn btn-danger btn-sm" : "btn btn-primary btn-sm";
+        backdrop.classList.add("open");
+        backdrop.setAttribute("aria-hidden", "false");
+        okBtn.focus();
+      });
+    }
+
+    document.getElementById("btn-confirm-cancel").addEventListener("click", () => closeConfirmModal(false));
+    document.getElementById("btn-confirm-ok").addEventListener("click", () => closeConfirmModal(true));
+    document.getElementById("confirm-modal-backdrop").addEventListener("click", (e) => {
+      if (e.target.id === "confirm-modal-backdrop") closeConfirmModal(false);
+    });
 
     async function fetchJson(url, options = {}) {
       const resp = await fetch(url, options);
@@ -3157,6 +3281,13 @@
     }
 
     async function excludeDomain(domainId, entityId, domainName) {
+      const ok = await confirmAction({
+        title: "Domain sperren?",
+        message: `Möchtest du „${domainName}“ wirklich sperren? Die Domain wird dauerhaft ausgeschlossen und als Disqualified markiert.`,
+        confirmLabel: "Ja, sperren",
+        danger: true,
+      });
+      if (!ok) return;
       try {
         await fetchJson(`/api/v1/domains/${domainId}/exclusions`, {
           method: "POST",
@@ -3189,6 +3320,13 @@
     }
 
     async function cancelQueuedDataForSeoJobs() {
+      const ok = await confirmAction({
+        title: "DataForSEO-Jobs abbrechen?",
+        message: "Alle wartenden DataForSEO-Suchanfragen in der Queue werden entfernt.",
+        confirmLabel: "Jobs abbrechen",
+        danger: true,
+      });
+      if (!ok) return;
       try {
         const res = await fetchJson("/api/v1/jobs/cancel-discovery?provider_code=dataforseo", {
           method: "POST",
@@ -3209,6 +3347,13 @@
     }
 
     async function cancelAllPipelineJobs() {
+      const ok = await confirmAction({
+        title: "Gesamte Pipeline stoppen?",
+        message: "Alle laufenden und wartenden Hintergrund-Jobs (Discovery, Crawling, Scoring) werden abgebrochen.",
+        confirmLabel: "Pipeline stoppen",
+        danger: true,
+      });
+      if (!ok) return;
       try {
         const res = await fetchJson("/api/v1/jobs/cancel-all?clear_processing=true", {
           method: "POST",
@@ -3451,6 +3596,13 @@
       const discBtn = e.target.closest(".btn-int-disconnect");
       if (discBtn) {
         const provider = discBtn.dataset.provider;
+        const ok = await confirmAction({
+          title: "Integration trennen?",
+          message: `Möchtest du die Verbindung zu „${provider}“ wirklich trennen? Gespeicherte Zugangsdaten werden entfernt.`,
+          confirmLabel: "Verbindung trennen",
+          danger: true,
+        });
+        if (!ok) return;
         try {
           await fetch(`/api/v1/integrations/${provider}`, { method: "DELETE" });
           showToast(`${provider} getrennt.`);
@@ -3922,6 +4074,13 @@
         .map((id) => leadsById.get(id))
         .filter(Boolean);
       if (targets.length === 0) return;
+      const confirmed = await confirmAction({
+        title: `${targets.length} Domains sperren?`,
+        message: `Möchtest du wirklich ${targets.length} ausgewählte Domains dauerhaft sperren und disqualifizieren?`,
+        confirmLabel: `${targets.length} Domains sperren`,
+        danger: true,
+      });
+      if (!confirmed) return;
       const btn = document.getElementById("btn-bulk-exclude");
       btn.disabled = true;
       let ok = 0;
