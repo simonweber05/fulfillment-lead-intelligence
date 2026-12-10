@@ -320,6 +320,85 @@
 
     .queue-banner.visible { display: flex; }
 
+    .queue-info-col {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1 1 300px;
+      min-width: 240px;
+    }
+
+    .queue-status-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .live-pulse-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      background: #2563eb;
+      display: inline-block;
+      flex-shrink: 0;
+      box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.55);
+      animation: live-pulse 1.5s infinite;
+    }
+
+    @keyframes live-pulse {
+      0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.55); }
+      70% { box-shadow: 0 0 0 8px rgba(37, 99, 235, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+    }
+
+    .queue-progress-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .queue-progress-track {
+      flex: 1;
+      height: 7px;
+      background: #dbeafe;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .queue-progress-fill {
+      height: 100%;
+      width: 8%;
+      background: linear-gradient(90deg, #2563eb, #3b82f6);
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+
+    .queue-progress-pct {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #1e40af;
+      white-space: nowrap;
+    }
+
+    .step-tab.is-running {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.16);
+    }
+
+    .step-running-pill {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #1d4ed8;
+    }
+
+    .step-tab.is-running .step-running-pill {
+      display: inline-flex;
+    }
+
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
@@ -1682,9 +1761,18 @@
     </div>
 
     <div id="queue-banner" class="queue-banner">
-      <div>
-        <strong>Pipeline arbeitet im Hintergrund:</strong>
-        <span id="queue-status-text">–</span>
+      <div class="queue-info-col">
+        <div class="queue-status-line">
+          <span class="live-pulse-dot" aria-hidden="true"></span>
+          <strong>Pipeline arbeitet im Hintergrund:</strong>
+          <span id="queue-status-text">–</span>
+        </div>
+        <div class="queue-progress-row">
+          <div class="queue-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="queue-progress-track">
+            <div class="queue-progress-fill" id="queue-progress-fill"></div>
+          </div>
+          <span class="queue-progress-pct" id="queue-progress-pct">0 %</span>
+        </div>
       </div>
       <div class="controls-row">
         <button type="button" class="btn btn-danger btn-sm" id="btn-cancel-discovery-banner" style="display:none;">
@@ -1949,7 +2037,10 @@
             <span id="step1-dfs-badge" class="badge tier-D" title="Klicken zum Verbinden im Profil">Prüfe…</span>
           </div>
           <div class="step-stat" id="step1-domains-count">– Domains</div>
-          <div class="muted" style="font-size:0.78rem;">DataForSEO → Datenbank</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span class="muted" style="font-size:0.78rem;">DataForSEO → Datenbank</span>
+            <span class="step-running-pill"><span class="live-pulse-dot" aria-hidden="true"></span>Läuft</span>
+          </div>
         </button>
 
         <button type="button" class="step-tab" data-step="2" id="step-tab-2">
@@ -1958,7 +2049,10 @@
             <span id="step2-pending-badge" class="badge tier-B">– offen</span>
           </div>
           <div class="step-stat" id="step2-profiled-count">– profiliert</div>
-          <div class="muted" style="font-size:0.78rem;">Crawlen, SKUs &amp; Signale erkennen</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span class="muted" style="font-size:0.78rem;">Crawlen, SKUs &amp; Signale erkennen</span>
+            <span class="step-running-pill"><span class="live-pulse-dot" aria-hidden="true"></span>Läuft</span>
+          </div>
         </button>
 
         <button type="button" class="step-tab" data-step="3" id="step-tab-3">
@@ -2604,21 +2698,39 @@
       }
     }
 
+    let queueSessionPeak = 0;
+
     async function loadQueueStatus() {
       try {
         const m = await fetchJson("/api/v1/jobs/metrics/summary");
         const active = (m.pending || 0) + (m.processing || 0) + (m.delayed || 0);
         const pendingDiscovery = m.pending_discovery || 0;
+        const nonDiscovery = Math.max(0, active - pendingDiscovery);
         const banner = document.getElementById("queue-banner");
         const cancelBannerBtn = document.getElementById("btn-cancel-discovery-banner");
+        const step1Tab = document.getElementById("step-tab-1");
+        const step2Tab = document.getElementById("step-tab-2");
+        if (step1Tab) step1Tab.classList.toggle("is-running", pendingDiscovery > 0);
+        if (step2Tab) step2Tab.classList.toggle("is-running", nonDiscovery > 0);
         if (cancelBannerBtn) {
           cancelBannerBtn.style.display = pendingDiscovery > 0 ? "inline-flex" : "none";
           cancelBannerBtn.textContent = `DataForSEO abbrechen (${pendingDiscovery})`;
         }
         updateBannerToLeadsVisibility();
         if (active > 0) {
+          if (active > queueSessionPeak) queueSessionPeak = active;
+          const completed = Math.max(0, queueSessionPeak - active);
+          const pct = queueSessionPeak > 0
+            ? Math.min(99, Math.max(5, Math.round((completed / queueSessionPeak) * 100)))
+            : 5;
+          const fillEl = document.getElementById("queue-progress-fill");
+          const trackEl = document.getElementById("queue-progress-track");
+          const pctEl = document.getElementById("queue-progress-pct");
+          if (fillEl) fillEl.style.width = `${pct}%`;
+          if (trackEl) trackEl.setAttribute("aria-valuenow", String(pct));
+          if (pctEl) pctEl.textContent = `${pct} % (${completed}/${queueSessionPeak})`;
+
           banner.classList.add("visible");
-          const nonDiscovery = Math.max(0, active - pendingDiscovery);
           let statusMsg = "";
           if (pendingDiscovery > 0 && nonDiscovery > 0) {
             statusMsg = `Noch ${pendingDiscovery} Suchanfragen und ${nonDiscovery} Website-Analysen offen…`;
@@ -2635,11 +2747,13 @@
             pollTimer = setInterval(async () => {
               await loadQueueStatus();
               await loadOverview();
+              await loadPipelineWorkflowStatus();
               await loadLeads();
               await loadQueriesHistory();
             }, 3500);
           }
         } else {
+          queueSessionPeak = 0;
           banner.classList.remove("visible");
           if (pollTimer) {
             clearInterval(pollTimer);

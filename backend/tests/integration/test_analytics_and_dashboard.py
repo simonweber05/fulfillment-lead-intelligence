@@ -230,3 +230,5 @@ def test_dashboard_serves_html_ui() -> None:
         assert "btn-bulk-exclude" in resp.text
         assert "confirm-modal-backdrop" in resp.text
         assert "toast-close" in resp.text
+        assert "queue-progress-track" in resp.text
+        assert "live-pulse-dot" in resp.text
