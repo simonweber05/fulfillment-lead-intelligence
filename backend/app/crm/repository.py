@@ -59,6 +59,52 @@ class CrmSyncRepository:
             return None
         return row[0], row[1], row[2], row[3]
 
+    def get_failed_leads_for_retry(
+        self,
+        *,
+        crm_provider: str,
+        limit: int = 50,
+    ) -> list[tuple[LeadScore, WebEntity, Domain, EntityProfile]]:
+        stmt = (
+            select(LeadScore, WebEntity, Domain, EntityProfile)
+            .join(CrmSyncRecord, CrmSyncRecord.web_entity_id == LeadScore.web_entity_id)
+            .join(WebEntity, WebEntity.id == LeadScore.web_entity_id)
+            .join(Domain, Domain.id == LeadScore.domain_id)
+            .join(EntityProfile, EntityProfile.id == LeadScore.entity_profile_id)
+            .where(
+                CrmSyncRecord.crm_provider == crm_provider.strip().lower(),
+                CrmSyncRecord.sync_status == "failed",
+            )
+            .order_by(CrmSyncRecord.synced_at.asc())
+            .limit(limit)
+        )
+        rows = list(self._db.execute(stmt).all())
+        return [(r[0], r[1], r[2], r[3]) for r in rows]
+
+    def list_leads_for_contracts(
+        self,
+        *,
+        qualified_only: bool = True,
+        tier: str | None = None,
+        limit: int = 50,
+    ) -> list[tuple[LeadScore, WebEntity, Domain, EntityProfile]]:
+        filters = []
+        if qualified_only:
+            filters.append(LeadScore.is_qualified_lead.is_(True))
+        if tier:
+            filters.append(LeadScore.tier == tier)
+        stmt = (
+            select(LeadScore, WebEntity, Domain, EntityProfile)
+            .join(WebEntity, WebEntity.id == LeadScore.web_entity_id)
+            .join(Domain, Domain.id == LeadScore.domain_id)
+            .join(EntityProfile, EntityProfile.id == LeadScore.entity_profile_id)
+            .where(*filters)
+            .order_by(LeadScore.total_score.desc(), LeadScore.scored_at.desc())
+            .limit(limit)
+        )
+        rows = list(self._db.execute(stmt).all())
+        return [(r[0], r[1], r[2], r[3]) for r in rows]
+
     def get_existing_record(
         self,
         *,

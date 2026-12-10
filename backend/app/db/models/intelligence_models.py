@@ -411,3 +411,22 @@ class AppIntegration(Base):
     last_error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class CrmFieldMapping(Base):
+    __tablename__ = "crm_field_mappings"
+    __table_args__ = {"schema": "intelligence"}
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    public_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=False,
+        server_default=text("gen_random_uuid()"),
+    )
+    crm_provider: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
+    mappings: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    include_summary_description: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

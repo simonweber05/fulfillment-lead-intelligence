@@ -13,6 +13,7 @@ from app.crm.base import (
     CrmSyncError,
     CrmUpsertResult,
 )
+from app.crm.field_mapping import PROTECTED_CRM_FIELDS
 
 
 class HubSpotCrmAdapter(CrmConnector):
@@ -88,12 +89,24 @@ class HubSpotCrmAdapter(CrmConnector):
         if payload.top_reasons:
             description_parts.append(f"Top-Gründe: {' | '.join(payload.top_reasons)}")
 
-        props: dict[str, str] = {
+        props: dict[str, str] = {}
+        if payload.mapped_properties:
+            for key, val in payload.mapped_properties.items():
+                if key.strip().lower() not in PROTECTED_CRM_FIELDS and val:
+                    props[key.strip()] = val
+            props.setdefault("domain", payload.registrable_domain)
+            props.setdefault("name", payload.legal_name or payload.registrable_domain)
+            if payload.include_summary_description:
+                props["description"] = " | ".join(description_parts)
+            return props
+
+        props = {
             "name": payload.legal_name or payload.registrable_domain,
             "domain": payload.registrable_domain,
             "website": payload.canonical_url,
-            "description": " | ".join(description_parts),
         }
+        if payload.include_summary_description:
+            props["description"] = " | ".join(description_parts)
         if payload.city:
             props["city"] = payload.city
         if payload.postal_code:

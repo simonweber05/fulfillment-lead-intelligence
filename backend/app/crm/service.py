@@ -8,6 +8,17 @@ from app.crm.base import (
     CrmSyncError,
     compute_lead_payload_hash,
 )
+from app.crm.contract import (
+    CanonicalLeadContract,
+    build_canonical_lead_contract,
+)
+from app.crm.field_mapping import (
+    CrmFieldMappingRead,
+    CrmFieldMappingService,
+    CrmFieldMappingUpdate,
+    FieldMappingRule,
+    apply_field_mappings,
+)
 from app.crm.registry import CrmConnectorRegistry
 from app.crm.repository import CrmSyncRepository
 from app.crm.schemas import CrmSyncBatchResponse, CrmSyncRecordRead
@@ -25,6 +36,7 @@ class CrmSyncService:
         self._db = db
         self._registry = connector_registry
         self._repo = CrmSyncRepository(db)
+        self._mappings = CrmFieldMappingService(db)
 
     @staticmethod
     def _build_payload(
@@ -96,6 +108,57 @@ class CrmSyncService:
             synced_at=record.synced_at,
         )
 
+    def _build_payload_with_mapping(
+        self,
+        *,
+        provider_code: str,
+        score: LeadScore,
+        entity: WebEntity,
+        domain: Domain,
+        profile: EntityProfile,
+        mapping_rules: list[FieldMappingRule],
+        include_summary_description: bool,
+    ) -> CrmLeadPayload:
+        base_payload = self._build_payload(score, entity, domain, profile)
+        contract = build_canonical_lead_contract(
+            score=score,
+            entity=entity,
+            domain=domain,
+            profile=profile,
+        )
+        mapped_props = apply_field_mappings(contract, mapping_rules)
+        return CrmLeadPayload(
+            registrable_domain=base_payload.registrable_domain,
+            canonical_url=base_payload.canonical_url,
+            tier=base_payload.tier,
+            total_score=base_payload.total_score,
+            legal_name=base_payload.legal_name,
+            legal_form=base_payload.legal_form,
+            detected_platform=base_payload.detected_platform,
+            postal_code=base_payload.postal_code,
+            city=base_payload.city,
+            country_code=base_payload.country_code,
+            contact_email=base_payload.contact_email,
+            contact_phone=base_payload.contact_phone,
+            decision_maker_name=base_payload.decision_maker_name,
+            decision_maker_role=base_payload.decision_maker_role,
+            shipping_carriers=base_payload.shipping_carriers,
+            self_fulfillment_hint=base_payload.self_fulfillment_hint,
+            fulfillment_status=base_payload.fulfillment_status,
+            lead_type=base_payload.lead_type,
+            fit_score=base_payload.fit_score,
+            intent_score=base_payload.intent_score,
+            confidence_score=base_payload.confidence_score,
+            estimated_monthly_orders=base_payload.estimated_monthly_orders,
+            monthly_order_range=base_payload.monthly_order_range,
+            estimated_sku_count=base_payload.estimated_sku_count,
+            estimated_monthly_revenue_eur=base_payload.estimated_monthly_revenue_eur,
+            vat_id=base_payload.vat_id,
+            top_reasons=base_payload.top_reasons,
+            mapped_properties=mapped_props,
+            include_summary_description=include_summary_description,
+        )
+
     async def sync_qualified_leads(
         self,
         *,
@@ -106,8 +169,50 @@ class CrmSyncService:
         connector = self._registry.get(provider)
         connector.validate_configuration()
         provider_code = connector.provider_code
+        mapping_cfg = self._mappings.get_mapping(provider_code)
         candidates = self._repo.get_qualified_leads_for_sync(limit=limit)
+        return await self._sync_candidate_batch(
+            connector=connector,
+            provider_code=provider_code,
+            candidates=candidates,
+            mapping_rules=mapping_cfg.mappings,
+            include_summary_description=mapping_cfg.include_summary_description,
+            force_resync=force_resync,
+        )
 
+    async def retry_failed_syncs(
+        self,
+        *,
+        provider: str = "hubspot",
+        limit: int = 50,
+    ) -> CrmSyncBatchResponse:
+        connector = self._registry.get(provider)
+        connector.validate_configuration()
+        provider_code = connector.provider_code
+        mapping_cfg = self._mappings.get_mapping(provider_code)
+        candidates = self._repo.get_failed_leads_for_retry(
+            crm_provider=provider_code,
+            limit=limit,
+        )
+        return await self._sync_candidate_batch(
+            connector=connector,
+            provider_code=provider_code,
+            candidates=candidates,
+            mapping_rules=mapping_cfg.mappings,
+            include_summary_description=mapping_cfg.include_summary_description,
+            force_resync=True,
+        )
+
+    async def _sync_candidate_batch(
+        self,
+        *,
+        connector,
+        provider_code: str,
+        candidates: list[tuple[LeadScore, WebEntity, Domain, EntityProfile]],
+        mapping_rules: list[FieldMappingRule],
+        include_summary_description: bool,
+        force_resync: bool,
+    ) -> CrmSyncBatchResponse:
         created = 0
         updated = 0
         skipped = 0
@@ -115,7 +220,15 @@ class CrmSyncService:
         items: list[CrmSyncRecordRead] = []
 
         for score, entity, domain, profile in candidates:
-            payload = self._build_payload(score, entity, domain, profile)
+            payload = self._build_payload_with_mapping(
+                provider_code=provider_code,
+                score=score,
+                entity=entity,
+                domain=domain,
+                profile=profile,
+                mapping_rules=mapping_rules,
+                include_summary_description=include_summary_description,
+            )
             payload_hash = compute_lead_payload_hash(payload)
             existing = self._repo.get_existing_record(
                 crm_provider=provider_code,
@@ -197,7 +310,16 @@ class CrmSyncService:
                 f"Für WebEntity {web_entity_public_id} existiert noch kein bewerteter Lead."
             )
         score, entity, domain, profile = target
-        payload = self._build_payload(score, entity, domain, profile)
+        mapping_cfg = self._mappings.get_mapping(provider_code)
+        payload = self._build_payload_with_mapping(
+            provider_code=provider_code,
+            score=score,
+            entity=entity,
+            domain=domain,
+            profile=profile,
+            mapping_rules=mapping_cfg.mappings,
+            include_summary_description=mapping_cfg.include_summary_description,
+        )
         payload_hash = compute_lead_payload_hash(payload)
         existing = self._repo.get_existing_record(
             crm_provider=provider_code,
@@ -260,3 +382,68 @@ class CrmSyncService:
             offset=offset,
         )
         return [self._to_record_read(rec, dom, ent) for rec, dom, ent in rows]
+
+    def get_lead_contract(
+        self,
+        web_entity_public_id: uuid.UUID,
+        *,
+        provider: str = "hubspot",
+    ) -> CanonicalLeadContract:
+        target = self._repo.get_lead_for_sync_by_entity(web_entity_public_id)
+        if target is None:
+            raise LookupError(
+                f"Für WebEntity {web_entity_public_id} existiert noch kein bewerteter Lead."
+            )
+        score, entity, domain, profile = target
+        sync_rec = self._repo.get_existing_record(
+            crm_provider=provider.strip().lower(),
+            domain_id=domain.id,
+        )
+        return build_canonical_lead_contract(
+            score=score,
+            entity=entity,
+            domain=domain,
+            profile=profile,
+            sync_record=sync_rec,
+        )
+
+    def list_lead_contracts(
+        self,
+        *,
+        qualified_only: bool = True,
+        tier: str | None = None,
+        provider: str = "hubspot",
+        limit: int = 50,
+    ) -> list[CanonicalLeadContract]:
+        rows = self._repo.list_leads_for_contracts(
+            qualified_only=qualified_only,
+            tier=tier,
+            limit=limit,
+        )
+        provider_key = provider.strip().lower()
+        contracts: list[CanonicalLeadContract] = []
+        for score, entity, domain, profile in rows:
+            sync_rec = self._repo.get_existing_record(
+                crm_provider=provider_key,
+                domain_id=domain.id,
+            )
+            contracts.append(
+                build_canonical_lead_contract(
+                    score=score,
+                    entity=entity,
+                    domain=domain,
+                    profile=profile,
+                    sync_record=sync_rec,
+                )
+            )
+        return contracts
+
+    def get_field_mapping(self, provider: str) -> CrmFieldMappingRead:
+        return self._mappings.get_mapping(provider)
+
+    def update_field_mapping(
+        self,
+        provider: str,
+        payload: CrmFieldMappingUpdate,
+    ) -> CrmFieldMappingRead:
+        return self._mappings.update_mapping(provider, payload)

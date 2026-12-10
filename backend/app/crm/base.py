@@ -43,6 +43,8 @@ class CrmLeadPayload:
     estimated_monthly_revenue_eur: Decimal | None = None
     vat_id: str | None = None
     top_reasons: list[str] = field(default_factory=list)
+    mapped_properties: dict[str, str] = field(default_factory=dict)
+    include_summary_description: bool = True
 
 
 @dataclass(frozen=True)
@@ -86,6 +88,8 @@ def compute_lead_payload_hash(payload: CrmLeadPayload) -> str:
         ),
         "vat_id": payload.vat_id,
         "top_reasons": list(payload.top_reasons),
+        "mapped_properties": dict(payload.mapped_properties),
+        "include_summary_description": payload.include_summary_description,
     }
     raw = json.dumps(canonical, sort_keys=True, ensure_ascii=False).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
