@@ -205,6 +205,8 @@ class ScoringRepository:
         promoted_to_tier_a_only: bool = False,
         lead_type: str | None = None,
         sales_status: str | None = None,
+        monthly_order_range: str | None = None,
+        sku_filter: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[tuple[LeadScore, WebEntity, Domain, EntityProfile]], int]:
@@ -221,6 +223,32 @@ class ScoringRepository:
             filters.append(LeadScore.lead_type == lead_type)
         if sales_status is not None:
             filters.append(EntityProfile.sales_status == sales_status)
+        if monthly_order_range is not None:
+            filters.append(EntityProfile.monthly_order_range == monthly_order_range)
+        if sku_filter == "ideal_20_500":
+            filters.append(
+                and_(
+                    EntityProfile.estimated_sku_count.is_not(None),
+                    EntityProfile.estimated_sku_count >= 20,
+                    EntityProfile.estimated_sku_count <= 500,
+                )
+            )
+        elif sku_filter == "under_20":
+            filters.append(
+                and_(
+                    EntityProfile.estimated_sku_count.is_not(None),
+                    EntityProfile.estimated_sku_count < 20,
+                )
+            )
+        elif sku_filter == "over_500":
+            filters.append(
+                and_(
+                    EntityProfile.estimated_sku_count.is_not(None),
+                    EntityProfile.estimated_sku_count > 500,
+                )
+            )
+        elif sku_filter == "unknown":
+            filters.append(EntityProfile.estimated_sku_count.is_(None))
 
         count_stmt = (
             select(func.count(LeadScore.id))

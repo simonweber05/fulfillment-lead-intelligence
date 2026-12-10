@@ -4,6 +4,7 @@ from fastapi import Depends
 from redis.asyncio import Redis, from_url as redis_from_url
 from sqlalchemy.orm import Session
 
+from app.auth.service import get_active_hubspot_token_from_db
 from app.core.config import settings
 from app.crawler.safe_client import SafeHttpClient
 from app.crawler.service import WebsiteCrawlerService
@@ -92,11 +93,14 @@ def get_lead_pipeline_service(
     return LeadPipelineService(db=db, http_client=http_client)
 
 
-def get_crm_connector_registry() -> CrmConnectorRegistry:
+def get_crm_connector_registry(
+    db: Session = Depends(get_db),
+) -> CrmConnectorRegistry:
     registry = CrmConnectorRegistry()
+    db_token = get_active_hubspot_token_from_db(db)
     registry.register(
         HubSpotCrmAdapter(
-            access_token=settings.hubspot_access_token,
+            access_token=db_token or settings.hubspot_access_token,
             base_url=settings.hubspot_base_url,
             timeout_seconds=settings.hubspot_timeout_seconds,
         )

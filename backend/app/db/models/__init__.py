@@ -1,12 +1,15 @@
 from app.db.models.crawler_models import CrawlRun, FetchedPage
 from app.db.models.discovery_models import DiscoveryQuery, DiscoveryRun
 from app.db.models.intelligence_models import (
+    AppIntegration,
     CrmSyncRecord,
     EntityProfile,
     ExtractionEvidence,
     IcpProfile,
     LeadScore,
     PricingConfig,
+    User,
+    UserSession,
 )
 from app.db.models.registry_models import (
     DiscoveryProvider,
@@ -18,6 +21,7 @@ from app.db.models.registry_models import (
 )
 
 __all__ = [
+    "AppIntegration",
     "CrawlRun",
     "CrmSyncRecord",
     "DiscoveryProvider",
@@ -33,5 +37,7 @@ __all__ = [
     "IcpProfile",
     "LeadScore",
     "PricingConfig",
+    "User",
+    "UserSession",
     "WebEntity",
 ]

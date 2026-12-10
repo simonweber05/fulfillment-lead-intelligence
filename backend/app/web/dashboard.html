@@ -750,27 +750,247 @@
     .ev-badge-inferred { background: var(--info-bg); color: var(--info-text); }
     .ev-badge-estimated { background: var(--warn-bg); color: var(--warn-text); }
     .ev-badge-unknown { background: var(--neutral-bg); color: var(--neutral-text); }
+
+    /* Auth Screen */
+    .auth-screen {
+      min-height: 100vh;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0f172a 100%);
+    }
+
+    .auth-screen.visible { display: flex; }
+
+    .auth-card {
+      width: min(440px, 100%);
+      background: var(--surface);
+      border-radius: 14px;
+      padding: 28px 30px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+
+    .auth-card h1 {
+      margin: 0 0 4px;
+      font-size: 1.35rem;
+    }
+
+    .auth-card p.sub {
+      margin: 0 0 18px;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--surface-muted);
+      padding: 4px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+
+    .auth-tab {
+      border: none;
+      background: transparent;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .auth-tab.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: var(--shadow);
+    }
+
+    .auth-form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .auth-form input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.92rem;
+    }
+
+    .app-shell { display: none; }
+    .app-shell.visible { display: block; }
+
+    /* Filter-First Bar */
+    .filter-bar {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .filter-pills-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .filter-pill-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+
+    .filter-pill {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: var(--text);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+
+    .filter-pill:hover { border-color: var(--primary); }
+    .filter-pill.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    /* Profile & Integrations */
+    .profile-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .profile-grid { grid-template-columns: 1fr; }
+    }
+
+    .integration-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+
+    .integration-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      background: var(--surface-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .integration-card.connected {
+      border-color: #86efac;
+      background: #f0fdf4;
+    }
+
+    .integration-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
   </style>
 </head>
 <body>
+  <!-- ================================================================ -->
+  <!-- AUTH SCREEN (ANMELDEN / KONTO ERSTELLEN)                         -->
+  <!-- ================================================================ -->
+  <section id="auth-screen" class="auth-screen" aria-label="Anmeldung">
+    <div class="auth-card">
+      <h1>Fulfillment Lead Intelligence</h1>
+      <p class="sub">Melde dich an, um Leads zu filtern und mit deinem HubSpot-Account zu verbinden.</p>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" id="auth-tab-login" data-mode="login">Anmelden</button>
+        <button type="button" class="auth-tab" id="auth-tab-register" data-mode="register">Konto erstellen</button>
+      </div>
+
+      <div id="auth-error" class="toast error" style="margin-bottom: 12px;"></div>
+
+      <form id="auth-form-login" class="auth-form">
+        <div>
+          <label for="login-email">E-Mail</label>
+          <input type="email" id="login-email" required placeholder="name@firma.de" autocomplete="email" />
+        </div>
+        <div>
+          <label for="login-password">Passwort</label>
+          <input type="password" id="login-password" required placeholder="••••••••" autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;">Anmelden</button>
+      </form>
+
+      <form id="auth-form-register" class="auth-form" style="display:none;">
+        <div>
+          <label for="reg-name">Name</label>
+          <input type="text" id="reg-name" required placeholder="z. B. Simon Weber" />
+        </div>
+        <div>
+          <label for="reg-company">Unternehmen (optional)</label>
+          <input type="text" id="reg-company" placeholder="z. B. Weber-Simon Fulfillment" />
+        </div>
+        <div>
+          <label for="reg-email">E-Mail</label>
+          <input type="email" id="reg-email" required placeholder="name@firma.de" autocomplete="email" />
+        </div>
+        <div>
+          <label for="reg-password">Passwort (mind. 8 Zeichen)</label>
+          <input type="password" id="reg-password" required minlength="8" placeholder="Mindestens 8 Zeichen" autocomplete="new-password" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;">Konto erstellen &amp; starten</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ================================================================ -->
+  <!-- MAIN APPLICATION SHELL                                           -->
+  <!-- ================================================================ -->
+  <div id="app-shell" class="app-shell">
   <header>
     <div>
       <h1>Fulfillment Lead Intelligence</h1>
-      <p>Einmal suchen, dauerhaft qualifizierte E-Commerce-Leads auswerten</p>
+      <p>Qualifizierte E-Commerce-Leads nach Bestellungen &amp; SKUs filtern</p>
     </div>
 
     <nav class="nav-tabs" role="tablist" aria-label="Hauptnavigation">
       <button type="button" class="nav-tab active" data-tab="leads" id="tab-btn-leads">
-        Leads &amp; Review <span class="nav-count" id="nav-leads-badge">0</span>
+        Leads <span class="nav-count" id="nav-leads-badge">0</span>
       </button>
       <button type="button" class="nav-tab" data-tab="discovery" id="tab-btn-discovery">
-        Shop-Suche (Discovery)
+        Shop-Suche
+      </button>
+      <button type="button" class="nav-tab" data-tab="profile" id="tab-btn-profile">
+        Profil &amp; Integrationen
       </button>
     </nav>
 
     <div class="header-actions">
-      <a href="/docs" target="_blank" rel="noopener noreferrer">API /docs</a>
       <button type="button" id="btn-refresh">Aktualisieren</button>
+      <button type="button" id="btn-header-profile">Mein Profil</button>
+      <button type="button" id="btn-logout">Abmelden</button>
     </div>
   </header>
 
@@ -784,16 +1004,19 @@
       </div>
       <div class="controls-row">
         <button type="button" class="btn btn-danger btn-sm" id="btn-cancel-discovery-banner" style="display:none;">
-          DataForSEO-Jobs abbrechen
+          DataForSEO abbrechen
         </button>
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-banner-to-leads">
+        <button type="button" class="btn btn-danger btn-sm" id="btn-cancel-all-banner">
+          Pipeline stoppen
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-banner-to-leads" style="display:none;">
           Zu den Leads wechseln →
         </button>
       </div>
     </div>
 
     <!-- ================================================================ -->
-    <!-- VIEW 1: LEADS & REVIEW (Alltags-Ansicht, 0 €)                    -->
+    <!-- VIEW 1: LEADS & FILTER (Übersichtliche Filter-Ansicht)           -->
     <!-- ================================================================ -->
     <div id="view-leads" class="view-section active">
       <section class="kpi-grid" aria-label="Funnel KPIs">
@@ -822,134 +1045,88 @@
       <section class="panel">
         <div class="panel-header">
           <div>
-            <h2 class="panel-title">Bewertete Leads (<span id="leads-count">0</span>)</h2>
+            <h2 class="panel-title">Leads (<span id="leads-count">0</span>)</h2>
             <div id="top-platforms" class="platform-pills">
               <span class="muted">Noch keine Plattformdaten vorhanden.</span>
             </div>
           </div>
           <div class="controls-row">
-            <button type="button" class="btn btn-secondary" id="btn-toggle-icp">
-              Zielkorridor (Bestellungen &amp; SKUs)
-            </button>
-            <button type="button" class="btn btn-secondary" id="btn-toggle-pricing">
-              Preismodell (€)
-            </button>
-            <button type="button" class="btn btn-secondary" id="btn-sync-hubspot-batch">
+            <button type="button" class="btn btn-primary" id="btn-sync-hubspot-batch">
               Qualifizierte → HubSpot
             </button>
             <button type="button" class="btn btn-secondary" id="btn-go-discovery">
-              + Neue Shop-Suche starten
+              + Neue Shop-Suche
             </button>
             <button type="button" class="btn btn-secondary" id="btn-batch-enrich">
-              Batch Enrich Unanalyzed
+              Unanalysierte anreichern
             </button>
-            <a id="btn-export-csv" class="btn btn-primary" href="/api/v1/scoring/leads/export">
-              qualified_leads.csv
+            <a id="btn-export-csv" class="btn btn-secondary" href="/api/v1/scoring/leads/export">
+              CSV Export
             </a>
           </div>
         </div>
 
-        <div id="icp-panel" class="pricing-panel">
-          <div class="panel-header" style="margin-bottom: 8px;">
-            <strong>ICP-Zielkorridor: Monatliche Bestellungen &amp; SKUs (weber_simon_smb_v1)</strong>
-            <span class="muted">Gewichtung: Bestellungen 35 % · SKUs &amp; Plattform 25 % · Fulfillment 20 % · Region 10 % · Wachstum 5 % · Kontakt 5 %</span>
+        <!-- Clean Filter-First Bar -->
+        <div class="filter-bar">
+          <div class="filter-pills-row" id="order-range-pills">
+            <span class="filter-pill-label">Bestellungen / Monat:</span>
+            <button type="button" class="filter-pill active" data-order-range="">Alle</button>
+            <button type="button" class="filter-pill" data-order-range="under_500">unter 500</button>
+            <button type="button" class="filter-pill" data-order-range="500_1500">500 – 1.500</button>
+            <button type="button" class="filter-pill" data-order-range="1500_4000">1.500 – 4.000</button>
+            <button type="button" class="filter-pill" data-order-range="4000_plus">4.000+</button>
           </div>
-          <div class="controls-row" style="gap: 14px; align-items: flex-end;">
-            <div>
-              <label style="display:block;font-size:0.75rem;font-weight:600;color:var(--text-muted);margin-bottom:4px;">Wunsch-Bestellungen / Monat (Mehrfachauswahl)</label>
-              <div style="display:flex;gap:12px;flex-wrap:wrap;">
-                <label class="checkbox-inline"><input type="checkbox" class="icp-order-bracket" value="under_500" /> unter 500</label>
-                <label class="checkbox-inline"><input type="checkbox" class="icp-order-bracket" value="500_1500" checked /> 500 – 1.500</label>
-                <label class="checkbox-inline"><input type="checkbox" class="icp-order-bracket" value="1500_4000" checked /> 1.500 – 4.000</label>
-                <label class="checkbox-inline"><input type="checkbox" class="icp-order-bracket" value="4000_plus" /> 4.000+</label>
-              </div>
-            </div>
-            <div class="field">
-              <label for="icp-min-sku">Min. SKUs</label>
-              <input type="number" id="icp-min-sku" min="1" max="10000" value="20" style="width:95px;" />
-            </div>
-            <div class="field">
-              <label for="icp-max-sku">Max. SKUs</label>
-              <input type="number" id="icp-max-sku" min="1" max="100000" value="500" style="width:105px;" />
-            </div>
-            <button type="button" class="btn btn-primary" id="btn-save-icp">
-              Zielkorridor speichern
-            </button>
-          </div>
-        </div>
 
-        <div id="pricing-panel" class="pricing-panel">
-          <div class="panel-header" style="margin-bottom: 8px;">
-            <strong>Preismodell für Umsatzpotenzial-Berechnung</strong>
-            <span class="muted">Modellrechnung ohne Porto &amp; Zusatzleistungen</span>
-          </div>
           <div class="controls-row">
             <div class="field">
-              <label for="cfg-working-days">Arbeitstage / Monat</label>
-              <input type="number" id="cfg-working-days" min="1" max="31" value="22" style="width:110px;" />
+              <label for="filter-sku">Unterschiedliche SKUs</label>
+              <select id="filter-sku">
+                <option value="">Alle SKUs</option>
+                <option value="ideal_20_500">20 – 500 SKUs (Ideal)</option>
+                <option value="under_20">unter 20 SKUs</option>
+                <option value="over_500">über 500 SKUs</option>
+                <option value="unknown">SKUs unbekannt</option>
+              </select>
             </div>
             <div class="field">
-              <label for="cfg-pick-pack">Pick &amp; Pack (€)</label>
-              <input type="number" id="cfg-pick-pack" step="0.10" min="0" value="2.50" style="width:115px;" />
+              <label for="filter-tier">Tier</label>
+              <select id="filter-tier">
+                <option value="">Alle Tiers</option>
+                <option value="A">Tier A (&ge; 75)</option>
+                <option value="B">Tier B (&ge; 60)</option>
+                <option value="C">Tier C (&ge; 40)</option>
+                <option value="D">Tier D (&lt; 40)</option>
+                <option value="disqualified">Disqualified</option>
+              </select>
             </div>
             <div class="field">
-              <label for="cfg-storage">Lagerung / Monat (€)</label>
-              <input type="number" id="cfg-storage" step="1" min="0" value="30.00" style="width:130px;" />
+              <label for="filter-lead-type">Fulfillment-Typ</label>
+              <select id="filter-lead-type">
+                <option value="">Alle Typen</option>
+                <option value="new_fulfillment">New Fulfillment (Eigenversand)</option>
+                <option value="fulfillment_switch">Fulfillment Switch (3PL)</option>
+                <option value="unknown">Unbekannt</option>
+              </select>
             </div>
             <div class="field">
-              <label for="cfg-base-fee">Grundgebühr / Monat (€)</label>
-              <input type="number" id="cfg-base-fee" step="1" min="0" value="0.00" style="width:140px;" />
+              <label for="filter-platform">Plattform</label>
+              <select id="filter-platform">
+                <option value="">Alle Plattformen</option>
+                <option value="shopify">Shopify</option>
+                <option value="shopware">Shopware</option>
+                <option value="woocommerce">WooCommerce</option>
+                <option value="jtl_shop">JTL-Shop</option>
+                <option value="magento">Magento</option>
+              </select>
             </div>
-            <div class="field">
-              <label for="cfg-target-rev">Zielumsatz (100 Pkt., €)</label>
-              <input type="number" id="cfg-target-rev" step="50" min="100" value="2500.00" style="width:155px;" />
-            </div>
-            <button type="button" class="btn btn-primary" id="btn-save-pricing" style="align-self:flex-end;">
-              Preise speichern
+            <label class="checkbox-inline">
+              <input type="checkbox" id="filter-qualified" />
+              Nur Qualifizierte (A/B)
+            </label>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-filters">
+              Filter zurücksetzen
             </button>
           </div>
-        </div>
-
-        <div class="controls-row" style="margin-bottom: 8px;">
-          <div class="field">
-            <label for="filter-tier">Tier</label>
-            <select id="filter-tier">
-              <option value="">Alle Tiers</option>
-              <option value="A">Tier A (&ge; 75)</option>
-              <option value="B">Tier B (&ge; 60)</option>
-              <option value="C">Tier C (&ge; 40)</option>
-              <option value="D">Tier D (&lt; 40)</option>
-              <option value="disqualified">Disqualified</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="filter-lead-type">Lead-Typ</label>
-            <select id="filter-lead-type">
-              <option value="">Alle Typen</option>
-              <option value="new_fulfillment">New Fulfillment</option>
-              <option value="fulfillment_switch">Fulfillment Switch</option>
-              <option value="unknown">Unbekannt</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="filter-platform">Plattform</label>
-            <input type="text" id="filter-platform" placeholder="z. B. shopify" />
-          </div>
-          <div class="field">
-            <label for="export-delimiter">CSV-Trennzeichen</label>
-            <select id="export-delimiter" style="min-width: 110px;">
-              <option value=";">Semikolon (Excel DE)</option>
-              <option value=",">Komma (,)</option>
-            </select>
-          </div>
-          <label class="checkbox-inline">
-            <input type="checkbox" id="filter-qualified" />
-            Nur Qualifizierte (A/B)
-          </label>
-          <label class="checkbox-inline">
-            <input type="checkbox" id="filter-promoted" />
-            Nur neue Tier-A-Aufsteiger
-          </label>
         </div>
 
         <div class="table-wrap">
@@ -957,8 +1134,8 @@
             <thead>
               <tr>
                 <th>Tier</th>
-                <th>Fit / Intent / Conf.</th>
-                <th>Domain &amp; Unternehmen</th>
+                <th>Score</th>
+                <th>Shop &amp; Unternehmen</th>
                 <th>Bestellungen/Mon. &amp; SKUs</th>
                 <th>Plattform &amp; Typ</th>
                 <th>Standort</th>
@@ -1131,7 +1308,108 @@
         </div>
       </section>
     </div>
+    <!-- ================================================================ -->
+    <!-- VIEW 3: PROFIL, INTEGRATIONEN & SCORING-EINSTELLUNGEN            -->
+    <!-- ================================================================ -->
+    <div id="view-profile" class="view-section">
+      <div class="profile-grid">
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Mein Profil</h2>
+          </div>
+          <form id="profile-form" class="qual-form">
+            <div>
+              <label for="prof-email">E-Mail</label>
+              <input type="email" id="prof-email" disabled />
+            </div>
+            <div>
+              <label for="prof-name">Name</label>
+              <input type="text" id="prof-name" required />
+            </div>
+            <div>
+              <label for="prof-company">Unternehmen</label>
+              <input type="text" id="prof-company" placeholder="z. B. Weber-Simon Fulfillment" />
+            </div>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="submit" class="btn btn-primary">Profil speichern</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Verbundene Apps &amp; Integrationen</h2>
+              <span class="muted">Verknüpfe HubSpot oder weitere Apps direkt mit deinem Account.</span>
+            </div>
+          </div>
+          <div id="integrations-list" class="integration-grid">
+            <p class="muted">Lade Integrationen…</p>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Scoring-Zielkorridor &amp; Preismodell</h2>
+            <span class="muted">Gewichtung: Bestellungen 35 % · SKUs &amp; Plattform 25 % · Fulfillment 20 % · Region 10 % · Wachstum 5 % · Kontakt 5 %</span>
+          </div>
+        </div>
+        <div class="controls-row" style="gap: 16px; margin-bottom: 16px; align-items: flex-end;">
+          <div>
+            <label style="display:block;font-size:0.78rem;font-weight:600;color:var(--text-muted);margin-bottom:4px;">Wunsch-Bestellungen / Monat (Mehrfachauswahl)</label>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;">
+              <label class="checkbox-inline"><input type="checkbox" class="icp-order-bracket" value="under_500" /> unter 500</label>
+              <label class="checkbox-inline"><input type="checkbox" class="icp-order-bracket" value="500_1500" checked /> 500 – 1.500</label>
+              <label class="checkbox-inline"><input type="checkbox" class="icp-order-bracket" value="1500_4000" checked /> 1.500 – 4.000</label>
+              <label class="checkbox-inline"><input type="checkbox" class="icp-order-bracket" value="4000_plus" /> 4.000+</label>
+            </div>
+          </div>
+          <div class="field">
+            <label for="icp-min-sku">Min. SKUs</label>
+            <input type="number" id="icp-min-sku" min="1" max="10000" value="20" style="width:95px;" />
+          </div>
+          <div class="field">
+            <label for="icp-max-sku">Max. SKUs</label>
+            <input type="number" id="icp-max-sku" min="1" max="100000" value="500" style="width:105px;" />
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-save-icp">
+            Zielkorridor speichern
+          </button>
+        </div>
+
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+
+        <div class="controls-row">
+          <div class="field">
+            <label for="cfg-working-days">Arbeitstage / Monat</label>
+            <input type="number" id="cfg-working-days" min="1" max="31" value="22" style="width:110px;" />
+          </div>
+          <div class="field">
+            <label for="cfg-pick-pack">Pick &amp; Pack (€)</label>
+            <input type="number" id="cfg-pick-pack" step="0.10" min="0" value="2.50" style="width:115px;" />
+          </div>
+          <div class="field">
+            <label for="cfg-storage">Lagerung / Monat (€)</label>
+            <input type="number" id="cfg-storage" step="1" min="0" value="30.00" style="width:130px;" />
+          </div>
+          <div class="field">
+            <label for="cfg-base-fee">Grundgebühr / Monat (€)</label>
+            <input type="number" id="cfg-base-fee" step="1" min="0" value="0.00" style="width:140px;" />
+          </div>
+          <div class="field">
+            <label for="cfg-target-rev">Zielumsatz (100 Pkt., €)</label>
+            <input type="number" id="cfg-target-rev" step="50" min="100" value="2500.00" style="width:155px;" />
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-save-pricing" style="align-self:flex-end;">
+            Preise speichern
+          </button>
+        </div>
+      </section>
+    </div>
   </main>
+  </div>
 
   <!-- Evidence & Score Inspector Drawer -->
   <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true">
@@ -1220,6 +1498,9 @@
     const selectedCategories = new Set(PRESET_CATEGORIES.slice(0, 10));
     const selectedIntents = new Set(["Onlineshop"]);
     let pollTimer = null;
+    let currentTab = "leads";
+    let selectedOrderRange = "";
+    let currentUser = null;
 
     function escapeHtml(value) {
       if (value === null || value === undefined) return "";
@@ -1250,15 +1531,29 @@
       return data;
     }
 
+    function updateBannerToLeadsVisibility() {
+      const btn = document.getElementById("btn-banner-to-leads");
+      if (btn) {
+        btn.style.display = currentTab === "leads" ? "none" : "inline-flex";
+      }
+    }
+
     function switchTab(tabName) {
+      currentTab = tabName;
       document.querySelectorAll(".nav-tab").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.tab === tabName);
       });
       document.getElementById("view-leads").classList.toggle("active", tabName === "leads");
       document.getElementById("view-discovery").classList.toggle("active", tabName === "discovery");
+      document.getElementById("view-profile").classList.toggle("active", tabName === "profile");
+      updateBannerToLeadsVisibility();
       if (tabName === "discovery") {
         refreshCampaignPreview();
         loadQueriesHistory();
+      } else if (tabName === "profile") {
+        loadProfileAndIntegrations();
+        loadIcpProfile();
+        loadPricingConfig();
       } else {
         loadOverview();
         loadLeads();
@@ -1361,13 +1656,14 @@
         const cancelBannerBtn = document.getElementById("btn-cancel-discovery-banner");
         if (cancelBannerBtn) {
           cancelBannerBtn.style.display = pendingDiscovery > 0 ? "inline-flex" : "none";
-          cancelBannerBtn.textContent = `DataForSEO-Jobs abbrechen (${pendingDiscovery})`;
+          cancelBannerBtn.textContent = `DataForSEO abbrechen (${pendingDiscovery})`;
         }
+        updateBannerToLeadsVisibility();
         if (active > 0) {
           banner.classList.add("visible");
-          const discPart = pendingDiscovery > 0 ? ` · davon ${pendingDiscovery} Discovery` : "";
+          const discPart = pendingDiscovery > 0 ? ` · davon ${pendingDiscovery} DataForSEO` : "";
           document.getElementById("queue-status-text").textContent =
-            `${m.pending} wartend${discPart} · ${m.processing} in Bearbeitung · ${m.active_workers} Worker aktiv (aktualisiert automatisch…)`;
+            `${m.pending} wartend${discPart} · ${m.processing} in Bearbeitung · ${m.active_workers} Worker aktiv`;
           if (!pollTimer) {
             pollTimer = setInterval(async () => {
               await loadQueueStatus();
@@ -1427,12 +1723,11 @@
       const tier = document.getElementById("filter-tier").value;
       const platform = document.getElementById("filter-platform").value.trim();
       const qualifiedOnly = document.getElementById("filter-qualified").checked;
-      const delimiter = document.getElementById("export-delimiter").value;
 
       if (tier) params.set("tier", tier);
       if (platform) params.set("platform", platform);
       params.set("qualified_only", qualifiedOnly ? "true" : "false");
-      params.set("delimiter", delimiter);
+      params.set("delimiter", ";");
 
       document.getElementById("btn-export-csv").href =
         `/api/v1/scoring/leads/export?${params.toString()}`;
@@ -1443,15 +1738,16 @@
       const params = new URLSearchParams();
       const tier = document.getElementById("filter-tier").value;
       const leadType = document.getElementById("filter-lead-type").value;
+      const skuFilter = document.getElementById("filter-sku").value;
       const platform = document.getElementById("filter-platform").value.trim();
       const qualifiedOnly = document.getElementById("filter-qualified").checked;
-      const promotedOnly = document.getElementById("filter-promoted").checked;
 
       if (tier) params.set("tier", tier);
       if (leadType) params.set("lead_type", leadType);
+      if (skuFilter) params.set("sku_filter", skuFilter);
+      if (selectedOrderRange) params.set("monthly_order_range", selectedOrderRange);
       if (platform) params.set("platform", platform);
       if (qualifiedOnly) params.set("qualified_only", "true");
-      if (promotedOnly) params.set("promoted_to_tier_a_only", "true");
       params.set("limit", "100");
 
       const data = await fetchJson(`/api/v1/scoring/leads?${params.toString()}`);
@@ -1847,8 +2143,227 @@
       }
     }
 
+    async function cancelAllPipelineJobs() {
+      try {
+        const res = await fetchJson("/api/v1/jobs/cancel-all?clear_processing=true", {
+          method: "POST",
+        });
+        document.getElementById("queue-banner").classList.remove("visible");
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+        showToast(
+          `Pipeline gestoppt (${res.cancelled_count} Jobs abgebrochen / bereinigt).`,
+          "success"
+        );
+        await loadQueueStatus();
+        await refreshCampaignPreview();
+      } catch (err) {
+        showToast(`Stoppen fehlgeschlagen: ${err.message}`, "error");
+      }
+    }
+
     document.getElementById("btn-cancel-discovery-banner").addEventListener("click", cancelQueuedDataForSeoJobs);
     document.getElementById("btn-cancel-discovery-tab").addEventListener("click", cancelQueuedDataForSeoJobs);
+    document.getElementById("btn-cancel-all-banner").addEventListener("click", cancelAllPipelineJobs);
+
+    // Auth & Profile
+    function setAuthMode(mode) {
+      document.querySelectorAll(".auth-tab").forEach((t) => {
+        t.classList.toggle("active", t.dataset.mode === mode);
+      });
+      document.getElementById("auth-form-login").style.display = mode === "login" ? "flex" : "none";
+      document.getElementById("auth-form-register").style.display = mode === "register" ? "flex" : "none";
+      const errEl = document.getElementById("auth-error");
+      errEl.classList.remove("visible");
+      errEl.textContent = "";
+    }
+
+    document.querySelectorAll(".auth-tab").forEach((btn) => {
+      btn.addEventListener("click", () => setAuthMode(btn.dataset.mode));
+    });
+
+    function showAuthScreen() {
+      currentUser = null;
+      document.getElementById("auth-screen").classList.add("visible");
+      document.getElementById("app-shell").classList.remove("visible");
+    }
+
+    function showAppShell(user) {
+      currentUser = user;
+      document.getElementById("auth-screen").classList.remove("visible");
+      document.getElementById("app-shell").classList.add("visible");
+      document.getElementById("btn-header-profile").textContent = user.full_name || "Mein Profil";
+      renderChips();
+      updateBannerToLeadsVisibility();
+      refreshAll();
+    }
+
+    async function checkAuthOnLoad() {
+      try {
+        const user = await fetchJson("/api/v1/auth/me");
+        showAppShell(user);
+      } catch (_err) {
+        showAuthScreen();
+      }
+    }
+
+    document.getElementById("auth-form-login").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById("auth-error");
+      errEl.classList.remove("visible");
+      try {
+        const user = await fetchJson("/api/v1/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: document.getElementById("login-email").value.trim(),
+            password: document.getElementById("login-password").value,
+          }),
+        });
+        showAppShell(user);
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.add("visible");
+      }
+    });
+
+    document.getElementById("auth-form-register").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById("auth-error");
+      errEl.classList.remove("visible");
+      try {
+        const user = await fetchJson("/api/v1/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            full_name: document.getElementById("reg-name").value.trim(),
+            company_name: document.getElementById("reg-company").value.trim() || null,
+            email: document.getElementById("reg-email").value.trim(),
+            password: document.getElementById("reg-password").value,
+          }),
+        });
+        showAppShell(user);
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.add("visible");
+      }
+    });
+
+    document.getElementById("btn-logout").addEventListener("click", async () => {
+      try {
+        await fetch("/api/v1/auth/logout", { method: "POST" });
+      } catch (_err) {
+        // Ignore
+      }
+      showAuthScreen();
+    });
+
+    document.getElementById("btn-header-profile").addEventListener("click", () => switchTab("profile"));
+
+    async function loadProfileAndIntegrations() {
+      if (currentUser) {
+        document.getElementById("prof-email").value = currentUser.email || "";
+        document.getElementById("prof-name").value = currentUser.full_name || "";
+        document.getElementById("prof-company").value = currentUser.company_name || "";
+      }
+      const listEl = document.getElementById("integrations-list");
+      try {
+        const items = await fetchJson("/api/v1/integrations");
+        listEl.innerHTML = items
+          .map((item) => {
+            const statusBadge = item.is_connected
+              ? `<span class="badge tier-A">Verbunden</span>`
+              : `<span class="badge tier-D">Nicht verbunden</span>`;
+            const tokenInfo = item.masked_token
+              ? `<div class="muted">Gespeichertes Token: <code>${escapeHtml(item.masked_token)}</code></div>`
+              : "";
+            const disconnectBtn = item.is_connected
+              ? `<button type="button" class="btn btn-danger btn-sm btn-int-disconnect" data-provider="${escapeHtml(item.provider)}">Trennen</button>`
+              : "";
+            return `
+              <div class="integration-card ${item.is_connected ? "connected" : ""}">
+                <div class="integration-head">
+                  <strong>${escapeHtml(item.display_name)}</strong>
+                  ${statusBadge}
+                </div>
+                <div class="muted">${escapeHtml(item.description)}</div>
+                ${tokenInfo}
+                <div>
+                  <label style="display:block;font-size:0.75rem;font-weight:600;color:var(--text-muted);margin-bottom:3px;">${escapeHtml(item.credential_label)}</label>
+                  <input type="password" class="int-token-input full-width" data-provider="${escapeHtml(item.provider)}" placeholder="${escapeHtml(item.credential_placeholder)}" style="padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;" />
+                </div>
+                <div style="display:flex;justify-content:space-between;gap:8px;">
+                  ${disconnectBtn}
+                  <button type="button" class="btn btn-primary btn-sm btn-int-connect" data-provider="${escapeHtml(item.provider)}">
+                    ${item.is_connected ? "Aktualisieren" : "Verbinden"}
+                  </button>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      } catch (err) {
+        listEl.innerHTML = `<div class="toast visible error">Integrationen konnten nicht geladen werden: ${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    document.getElementById("profile-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const updated = await fetchJson("/api/v1/auth/me", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            full_name: document.getElementById("prof-name").value.trim(),
+            company_name: document.getElementById("prof-company").value.trim() || null,
+          }),
+        });
+        currentUser = updated;
+        document.getElementById("btn-header-profile").textContent = updated.full_name || "Mein Profil";
+        showToast("Profil gespeichert.");
+      } catch (err) {
+        showToast(`Profil-Fehler: ${err.message}`, "error");
+      }
+    });
+
+    document.getElementById("integrations-list").addEventListener("click", async (e) => {
+      const connectBtn = e.target.closest(".btn-int-connect");
+      if (connectBtn) {
+        const provider = connectBtn.dataset.provider;
+        const input = document.querySelector(`.int-token-input[data-provider="${provider}"]`);
+        const token = input ? input.value.trim() : "";
+        if (!token) {
+          showToast("Bitte zuerst ein Token / eine Webhook-URL eingeben.", "error");
+          return;
+        }
+        try {
+          await fetchJson(`/api/v1/integrations/${provider}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ access_token: token }),
+          });
+          showToast(`${provider} erfolgreich verbunden.`);
+          await loadProfileAndIntegrations();
+        } catch (err) {
+          showToast(`Verbindung fehlgeschlagen: ${err.message}`, "error");
+        }
+        return;
+      }
+
+      const discBtn = e.target.closest(".btn-int-disconnect");
+      if (discBtn) {
+        const provider = discBtn.dataset.provider;
+        try {
+          await fetch(`/api/v1/integrations/${provider}`, { method: "DELETE" });
+          showToast(`${provider} getrennt.`);
+          await loadProfileAndIntegrations();
+        } catch (err) {
+          showToast(`Trennen fehlgeschlagen: ${err.message}`, "error");
+        }
+      }
+    });
 
     // Navigation & Presets
     document.querySelectorAll(".nav-tab").forEach((btn) => {
@@ -1953,12 +2468,6 @@
       }
     }
 
-    document.getElementById("btn-toggle-pricing").addEventListener("click", () => {
-      const panel = document.getElementById("pricing-panel");
-      panel.classList.toggle("open");
-      if (panel.classList.contains("open")) loadPricingConfig();
-    });
-
     document.getElementById("btn-save-pricing").addEventListener("click", async () => {
       try {
         await fetchJson("/api/v1/scoring/pricing-config", {
@@ -1993,12 +2502,6 @@
         // Optional
       }
     }
-
-    document.getElementById("btn-toggle-icp").addEventListener("click", () => {
-      const panel = document.getElementById("icp-panel");
-      panel.classList.toggle("open");
-      if (panel.classList.contains("open")) loadIcpProfile();
-    });
 
     document.getElementById("btn-save-icp").addEventListener("click", async () => {
       try {
@@ -2058,15 +2561,34 @@
       }
     });
 
-    // Leads filters & actions
+    // Leads filters & pills
+    document.getElementById("order-range-pills").addEventListener("click", (e) => {
+      const pill = e.target.closest("[data-order-range]");
+      if (!pill) return;
+      selectedOrderRange = pill.dataset.orderRange || "";
+      document.querySelectorAll("#order-range-pills .filter-pill").forEach((p) => {
+        p.classList.toggle("active", p === pill);
+      });
+      loadLeads();
+    });
+
+    document.getElementById("filter-sku").addEventListener("change", loadLeads);
     document.getElementById("filter-tier").addEventListener("change", loadLeads);
     document.getElementById("filter-lead-type").addEventListener("change", loadLeads);
+    document.getElementById("filter-platform").addEventListener("change", loadLeads);
     document.getElementById("filter-qualified").addEventListener("change", loadLeads);
-    document.getElementById("filter-promoted").addEventListener("change", loadLeads);
-    document.getElementById("export-delimiter").addEventListener("change", updateExportLink);
-    document.getElementById("filter-platform").addEventListener("input", () => {
-      clearTimeout(window.__platformFilterTimer);
-      window.__platformFilterTimer = setTimeout(loadLeads, 250);
+
+    document.getElementById("btn-reset-filters").addEventListener("click", () => {
+      selectedOrderRange = "";
+      document.querySelectorAll("#order-range-pills .filter-pill").forEach((p) => {
+        p.classList.toggle("active", p.dataset.orderRange === "");
+      });
+      document.getElementById("filter-sku").value = "";
+      document.getElementById("filter-tier").value = "";
+      document.getElementById("filter-lead-type").value = "";
+      document.getElementById("filter-platform").value = "";
+      document.getElementById("filter-qualified").checked = false;
+      loadLeads();
     });
 
     document.getElementById("btn-batch-enrich").addEventListener("click", async () => {
@@ -2118,8 +2640,7 @@
       }
     });
 
-    renderChips();
-    refreshAll();
+    checkAuthOnLoad();
   </script>
 </body>
 </html>

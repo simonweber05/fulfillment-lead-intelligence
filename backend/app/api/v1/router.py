@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.analytics import router as analytics_router
+from app.api.v1.auth import router as auth_router
 from app.api.v1.crawler import router as crawler_router
 from app.api.v1.crm import router as crm_router
 from app.api.v1.discovery import router as discovery_router
@@ -21,4 +22,5 @@ api_v1_router.include_router(extraction_router)
 api_v1_router.include_router(scoring_router)
 api_v1_router.include_router(pipeline_router)
 api_v1_router.include_router(analytics_router)
+api_v1_router.include_router(auth_router)
 api_v1_router.include_router(crm_router)

@@ -390,6 +390,44 @@ class RedisJobQueue:
             "cancelled_job_ids": cancelled_ids,
         }
 
+    async def cancel_all_queued(
+        self,
+        *,
+        clear_processing: bool = True,
+        reason: str = "Pipeline manuell gestoppt",
+    ) -> dict[str, Any]:
+        """
+        Stoppt alle wartenden (pending/delayed) Jobs und bereinigt optional
+        verwaiste processing-Einträge, damit der Queue-Banner sofort verschwindet.
+        """
+        res = await self.cancel_queued_jobs(reason=reason)
+        cleared_processing = 0
+        if clear_processing:
+            now_iso = datetime.now(timezone.utc).isoformat()
+            proc_items = await self._redis.lrange(self.processing_key, 0, -1)
+            for raw_item in proc_items:
+                removed = await self._redis.lrem(self.processing_key, 1, raw_item)
+                if removed:
+                    cleared_processing += 1
+                    try:
+                        job = JobMessage.model_validate_json(raw_item)
+                        await self._redis.hset(
+                            self._job_key(job.job_id),
+                            mapping={
+                                "status": "cancelled",
+                                "updated_at": now_iso,
+                                "last_error": reason[:1000],
+                            },
+                        )
+                        if job.idempotency_key:
+                            await self._redis.delete(self._idempotency_key(job.idempotency_key))
+                        res["cancelled_job_ids"].append(str(job.job_id))
+                    except Exception:
+                        continue
+            res["cancelled_count"] = int(res["cancelled_count"]) + cleared_processing
+        res["cleared_processing"] = cleared_processing
+        return res
+
     async def count_queued_by_types(self, job_types: set[str]) -> int:
         count = 0
         for raw_item in await self._redis.lrange(self.pending_key, 0, -1):

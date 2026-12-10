@@ -20,6 +20,7 @@ class CancelJobsResponse(BaseModel):
     cancelled_count: int
     cancelled_from_pending: int
     cancelled_from_delayed: int
+    cleared_processing: int = 0
     cancelled_job_ids: list[str] = Field(default_factory=list)
     provider_filter: str | None = None
 
@@ -30,6 +31,18 @@ async def get_queue_metrics(
     queue: RedisJobQueue = Depends(get_job_queue),
 ) -> dict[str, int]:
     return await queue.queue_metrics()
+
+
+@router.post("/cancel-all", response_model=CancelJobsResponse)
+async def cancel_all_queued_jobs(
+    clear_processing: bool = Query(default=True),
+    queue: RedisJobQueue = Depends(get_job_queue),
+) -> CancelJobsResponse:
+    result = await queue.cancel_all_queued(
+        clear_processing=clear_processing,
+        reason="Pipeline manuell gestoppt",
+    )
+    return CancelJobsResponse(**result, provider_filter=None)
 
 
 @router.post("/cancel-discovery", response_model=CancelJobsResponse)

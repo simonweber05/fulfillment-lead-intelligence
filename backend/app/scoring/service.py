@@ -265,6 +265,8 @@ class LeadScoringService:
         promoted_to_tier_a_only: bool = False,
         lead_type: str | None = None,
         sales_status: str | None = None,
+        monthly_order_range: str | None = None,
+        sku_filter: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> LeadListResponse:
@@ -275,6 +277,8 @@ class LeadScoringService:
             promoted_to_tier_a_only=promoted_to_tier_a_only,
             lead_type=lead_type,
             sales_status=sales_status,
+            monthly_order_range=monthly_order_range,
+            sku_filter=sku_filter,
             limit=limit,
             offset=offset,
         )

@@ -79,6 +79,13 @@ def list_scored_leads(
     promoted_to_tier_a_only: bool = Query(default=False),
     lead_type: LeadTypeLiteral | None = Query(default=None),
     sales_status: SalesStatusLiteral | None = Query(default=None),
+    monthly_order_range: Literal[
+        "under_500", "500_1500", "1500_4000", "4000_plus", "unknown"
+    ]
+    | None = Query(default=None),
+    sku_filter: Literal["ideal_20_500", "under_20", "over_500", "unknown"] | None = Query(
+        default=None
+    ),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     service: LeadScoringService = Depends(get_lead_scoring_service),
@@ -90,6 +97,8 @@ def list_scored_leads(
         promoted_to_tier_a_only=promoted_to_tier_a_only,
         lead_type=lead_type,
         sales_status=sales_status,
+        monthly_order_range=monthly_order_range,
+        sku_filter=sku_filter,
         limit=limit,
         offset=offset,
     )
