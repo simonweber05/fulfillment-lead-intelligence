@@ -1220,26 +1220,47 @@
     <!-- ================================================================ -->
     <div id="view-leads" class="view-section active">
       <div class="autoscout-layout">
-        <!-- Linke Sidebar: Filter, Scoring-Zielkorridor & Preismodell -->
-        <aside class="sidebar-col" aria-label="Filter und Scoring-Einstellungen">
+        <!-- Linke Sidebar: Vereintes Filter- & Wunschprofil + Preismodell -->
+        <aside class="sidebar-col" aria-label="Filter und Wunschprofil">
           <details class="sidebar-card" open>
-            <summary>Filter <span>▾</span></summary>
+            <summary>Filter &amp; Wunschprofil <span>▾</span></summary>
             <div class="sidebar-body">
+              <div class="muted" style="font-size:0.78rem;line-height:1.35;">
+                Gib deine Wunschwerte an – je näher ein Shop daran liegt, desto höher wird sein Score.
+              </div>
+
               <div>
-                <label>Bestellungen / Monat</label>
+                <label>Wunsch-Bestellungen / Monat (Mehrfachauswahl)</label>
                 <div class="filter-pills-row" id="order-range-pills" style="gap:6px;">
-                  <button type="button" class="filter-pill active" data-order-range="">Alle</button>
                   <button type="button" class="filter-pill" data-order-range="under_500">&lt; 500</button>
-                  <button type="button" class="filter-pill" data-order-range="500_1500">500–1.500</button>
-                  <button type="button" class="filter-pill" data-order-range="1500_4000">1.500–4.000</button>
+                  <button type="button" class="filter-pill active" data-order-range="500_1500">500–1.500</button>
+                  <button type="button" class="filter-pill active" data-order-range="1500_4000">1.500–4.000</button>
                   <button type="button" class="filter-pill" data-order-range="4000_plus">4.000+</button>
+                </div>
+                <label class="checkbox-inline" style="padding:4px 0 0;font-size:0.78rem;color:var(--text-muted);">
+                  <input type="checkbox" id="filter-strict-orders" />
+                  Liste streng auf gewählten Korridor filtern
+                </label>
+              </div>
+
+              <div>
+                <label>Wunsch-SKUs (unterschiedliche Artikel)</label>
+                <div class="weights-grid">
+                  <div>
+                    <label for="icp-min-sku">Min. SKUs</label>
+                    <input type="number" id="icp-min-sku" min="1" max="10000" value="20" />
+                  </div>
+                  <div>
+                    <label for="icp-max-sku">Max. SKUs</label>
+                    <input type="number" id="icp-max-sku" min="1" max="100000" value="500" />
+                  </div>
                 </div>
               </div>
 
               <div>
-                <label for="filter-sku">Unterschiedliche SKUs</label>
+                <label for="filter-sku">SKU-Filter (Liste)</label>
                 <select id="filter-sku">
-                  <option value="">Alle SKUs</option>
+                  <option value="">Alle SKUs anzeigen</option>
                   <option value="ideal_20_500">20 – 500 SKUs (Ideal)</option>
                   <option value="under_20">unter 20 SKUs</option>
                   <option value="over_500">über 500 SKUs</option>
@@ -1247,16 +1268,15 @@
                 </select>
               </div>
 
-              <div>
-                <label for="filter-tier">Tier</label>
-                <select id="filter-tier">
-                  <option value="">Alle Tiers</option>
-                  <option value="A">Tier A (&ge; 75)</option>
-                  <option value="B">Tier B (&ge; 60)</option>
-                  <option value="C">Tier C (&ge; 40)</option>
-                  <option value="D">Tier D (&lt; 40)</option>
-                  <option value="disqualified">Disqualified</option>
-                </select>
+              <div class="weights-grid">
+                <div>
+                  <label for="filter-min-revenue">Min. Umsatz (€/Mon.)</label>
+                  <input type="number" id="filter-min-revenue" min="0" step="100" placeholder="z. B. 500" />
+                </div>
+                <div>
+                  <label for="cfg-target-rev">Wunschumsatz (€/Mon.)</label>
+                  <input type="number" id="cfg-target-rev" min="100" step="100" value="2500" />
+                </div>
               </div>
 
               <div>
@@ -1269,16 +1289,29 @@
                 </select>
               </div>
 
-              <div>
-                <label for="filter-platform">Plattform</label>
-                <select id="filter-platform">
-                  <option value="">Alle Plattformen</option>
-                  <option value="shopify">Shopify</option>
-                  <option value="shopware">Shopware</option>
-                  <option value="woocommerce">WooCommerce</option>
-                  <option value="jtl_shop">JTL-Shop</option>
-                  <option value="magento">Magento</option>
-                </select>
+              <div class="weights-grid">
+                <div>
+                  <label for="filter-platform">Plattform</label>
+                  <select id="filter-platform">
+                    <option value="">Alle</option>
+                    <option value="shopify">Shopify</option>
+                    <option value="shopware">Shopware</option>
+                    <option value="woocommerce">WooCommerce</option>
+                    <option value="jtl_shop">JTL-Shop</option>
+                    <option value="magento">Magento</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="filter-tier">Tier</label>
+                  <select id="filter-tier">
+                    <option value="">Alle Tiers</option>
+                    <option value="A">Tier A (&ge; 75)</option>
+                    <option value="B">Tier B (&ge; 60)</option>
+                    <option value="C">Tier C (&ge; 40)</option>
+                    <option value="D">Tier D (&lt; 40)</option>
+                    <option value="disqualified">Disqualified</option>
+                  </select>
+                </div>
               </div>
 
               <label class="checkbox-inline" style="padding:2px 0;">
@@ -1286,71 +1319,11 @@
                 Nur Qualifizierte (A/B)
               </label>
 
+              <button type="button" class="btn btn-primary btn-sm" id="btn-save-icp" style="width:100%;">
+                Wunschprofil auf Score anwenden
+              </button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-filters" style="width:100%;">
                 Filter zurücksetzen
-              </button>
-            </div>
-          </details>
-
-          <details class="sidebar-card" open>
-            <summary>Scoring-Zielkorridor <span>▾</span></summary>
-            <div class="sidebar-body">
-              <div>
-                <label>Wunsch-Bestellungen / Monat</label>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
-                  <label class="checkbox-inline" style="padding:2px 0;font-size:0.82rem;"><input type="checkbox" class="icp-order-bracket" value="under_500" /> &lt; 500</label>
-                  <label class="checkbox-inline" style="padding:2px 0;font-size:0.82rem;"><input type="checkbox" class="icp-order-bracket" value="500_1500" checked /> 500–1.500</label>
-                  <label class="checkbox-inline" style="padding:2px 0;font-size:0.82rem;"><input type="checkbox" class="icp-order-bracket" value="1500_4000" checked /> 1.500–4.000</label>
-                  <label class="checkbox-inline" style="padding:2px 0;font-size:0.82rem;"><input type="checkbox" class="icp-order-bracket" value="4000_plus" /> 4.000+</label>
-                </div>
-              </div>
-
-              <div class="weights-grid">
-                <div>
-                  <label for="icp-min-sku">Min. SKUs</label>
-                  <input type="number" id="icp-min-sku" min="1" max="10000" value="20" />
-                </div>
-                <div>
-                  <label for="icp-max-sku">Max. SKUs</label>
-                  <input type="number" id="icp-max-sku" min="1" max="100000" value="500" />
-                </div>
-              </div>
-
-              <div>
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-                  <label style="margin:0;">Scoring-Gewichtung (%)</label>
-                  <span id="icp-weight-sum" class="badge tier-A">100 %</span>
-                </div>
-                <div class="weights-grid">
-                  <div>
-                    <label for="w-orders">Bestellungen</label>
-                    <input type="number" id="w-orders" class="icp-weight-input" min="0" max="100" value="35" />
-                  </div>
-                  <div>
-                    <label for="w-skus">SKUs &amp; Shop</label>
-                    <input type="number" id="w-skus" class="icp-weight-input" min="0" max="100" value="25" />
-                  </div>
-                  <div>
-                    <label for="w-fulfillment">Fulfillment</label>
-                    <input type="number" id="w-fulfillment" class="icp-weight-input" min="0" max="100" value="20" />
-                  </div>
-                  <div>
-                    <label for="w-geo">Region</label>
-                    <input type="number" id="w-geo" class="icp-weight-input" min="0" max="100" value="10" />
-                  </div>
-                  <div>
-                    <label for="w-growth">Wachstum</label>
-                    <input type="number" id="w-growth" class="icp-weight-input" min="0" max="100" value="5" />
-                  </div>
-                  <div>
-                    <label for="w-reach">Kontakt</label>
-                    <input type="number" id="w-reach" class="icp-weight-input" min="0" max="100" value="5" />
-                  </div>
-                </div>
-              </div>
-
-              <button type="button" class="btn btn-primary btn-sm" id="btn-save-icp" style="width:100%;">
-                Speichern &amp; Leads neu bewerten
               </button>
             </div>
           </details>
@@ -1375,10 +1348,6 @@
                   <label for="cfg-base-fee">Grundgebühr (€)</label>
                   <input type="number" id="cfg-base-fee" step="1" min="0" value="0.00" />
                 </div>
-              </div>
-              <div>
-                <label for="cfg-target-rev">Zielumsatz (100 Pkt., €)</label>
-                <input type="number" id="cfg-target-rev" step="50" min="100" value="2500.00" />
               </div>
               <button type="button" class="btn btn-primary btn-sm" id="btn-save-pricing" style="width:100%;">
                 Preise anwenden
@@ -1729,7 +1698,7 @@
     const selectedIntents = new Set(["Onlineshop"]);
     let pollTimer = null;
     let currentTab = "leads";
-    let selectedOrderRange = "";
+    const selectedOrderBrackets = new Set(["500_1500", "1500_4000"]);
     let currentUser = null;
 
     function escapeHtml(value) {
@@ -1969,13 +1938,18 @@
       const tier = document.getElementById("filter-tier").value;
       const leadType = document.getElementById("filter-lead-type").value;
       const skuFilter = document.getElementById("filter-sku").value;
+      const minRev = document.getElementById("filter-min-revenue").value.trim();
+      const strictOrders = document.getElementById("filter-strict-orders").checked;
       const platform = document.getElementById("filter-platform").value.trim();
       const qualifiedOnly = document.getElementById("filter-qualified").checked;
 
       if (tier) params.set("tier", tier);
       if (leadType) params.set("lead_type", leadType);
       if (skuFilter) params.set("sku_filter", skuFilter);
-      if (selectedOrderRange) params.set("monthly_order_range", selectedOrderRange);
+      if (minRev !== "") params.set("min_monthly_revenue_eur", minRev);
+      if (strictOrders && selectedOrderBrackets.size === 1) {
+        params.set("monthly_order_range", Array.from(selectedOrderBrackets)[0]);
+      }
       if (platform) params.set("platform", platform);
       if (qualifiedOnly) params.set("qualified_only", "true");
       params.set("limit", "100");
@@ -2722,23 +2696,11 @@
       }
     }
 
-    function updateWeightSumBadge() {
-      const sum =
-        Number(document.getElementById("w-orders").value || 0) +
-        Number(document.getElementById("w-skus").value || 0) +
-        Number(document.getElementById("w-fulfillment").value || 0) +
-        Number(document.getElementById("w-geo").value || 0) +
-        Number(document.getElementById("w-growth").value || 0) +
-        Number(document.getElementById("w-reach").value || 0);
-      const badge = document.getElementById("icp-weight-sum");
-      if (!badge) return;
-      badge.textContent = `${sum} %`;
-      badge.className = Math.abs(sum - 100) < 0.01 ? "badge tier-A" : "badge tier-disqualified";
+    function renderOrderBracketPills() {
+      document.querySelectorAll("#order-range-pills .filter-pill").forEach((p) => {
+        p.classList.toggle("active", selectedOrderBrackets.has(p.dataset.orderRange));
+      });
     }
-
-    document.querySelectorAll(".icp-weight-input").forEach((inp) => {
-      inp.addEventListener("input", updateWeightSumBadge);
-    });
 
     document.getElementById("btn-save-pricing").addEventListener("click", async () => {
       const btn = document.getElementById("btn-save-pricing");
@@ -2770,20 +2732,16 @@
         const prof = await fetchJson("/api/v1/scoring/icp-profiles/active");
         activeIcpProfileCache = prof;
         const cfg = prof.config || {};
-        const selected = new Set(cfg.target_monthly_order_brackets || ["500_1500", "1500_4000"]);
-        document.querySelectorAll(".icp-order-bracket").forEach((cb) => {
-          cb.checked = selected.has(cb.value);
-        });
+        selectedOrderBrackets.clear();
+        (cfg.target_monthly_order_brackets || ["500_1500", "1500_4000"]).forEach((b) =>
+          selectedOrderBrackets.add(b)
+        );
+        renderOrderBracketPills();
         document.getElementById("icp-min-sku").value = cfg.min_sku_count ?? 20;
         document.getElementById("icp-max-sku").value = cfg.max_sku_count ?? 500;
-        const fw = cfg.fit_weights || {};
-        document.getElementById("w-orders").value = fw.shipping_volume ?? 35;
-        document.getElementById("w-skus").value = fw.product_storage_fit ?? 25;
-        document.getElementById("w-fulfillment").value = fw.outsourcing_potential ?? 20;
-        document.getElementById("w-geo").value = fw.geographic_fit ?? 10;
-        document.getElementById("w-growth").value = fw.growth_potential ?? 5;
-        document.getElementById("w-reach").value = fw.decision_maker_reachability ?? 5;
-        updateWeightSumBadge();
+        if (cfg.target_monthly_revenue_eur) {
+          document.getElementById("cfg-target-rev").value = Number(cfg.target_monthly_revenue_eur);
+        }
       } catch (_err) {
         // Optional
       }
@@ -2794,32 +2752,20 @@
       btn.disabled = true;
       try {
         const prof = activeIcpProfileCache || (await fetchJson("/api/v1/scoring/icp-profiles/active"));
-        const selectedBrackets = Array.from(document.querySelectorAll(".icp-order-bracket"))
-          .filter((cb) => cb.checked)
-          .map((cb) => cb.value);
-        if (selectedBrackets.length === 0) {
+        const brackets = Array.from(selectedOrderBrackets);
+        if (brackets.length === 0) {
           showToast("Bitte mindestens einen Bestell-Korridor wählen.", "error");
           return;
         }
-        const fitWeights = {
-          shipping_volume: Number(document.getElementById("w-orders").value || 0),
-          product_storage_fit: Number(document.getElementById("w-skus").value || 0),
-          outsourcing_potential: Number(document.getElementById("w-fulfillment").value || 0),
-          geographic_fit: Number(document.getElementById("w-geo").value || 0),
-          growth_potential: Number(document.getElementById("w-growth").value || 0),
-          decision_maker_reachability: Number(document.getElementById("w-reach").value || 0),
-        };
-        const totalW = Object.values(fitWeights).reduce((a, b) => a + b, 0);
-        if (Math.abs(totalW - 100) > 0.01) {
-          showToast(`Die Summe der Gewichtungen muss 100 % ergeben (aktuell ${totalW} %).`, "error");
-          return;
-        }
+        const targetRev = Number(document.getElementById("cfg-target-rev").value || 2500);
+        const minRev = Number(document.getElementById("filter-min-revenue").value || 0);
         const nextConfig = {
           ...(prof.config || {}),
-          target_monthly_order_brackets: selectedBrackets,
+          target_monthly_order_brackets: brackets,
           min_sku_count: Number(document.getElementById("icp-min-sku").value),
           max_sku_count: Number(document.getElementById("icp-max-sku").value),
-          fit_weights: fitWeights,
+          min_monthly_revenue_eur: minRev,
+          target_monthly_revenue_eur: targetRev,
         };
         const updated = await fetchJson(`/api/v1/scoring/icp-profiles/${prof.profile_key}`, {
           method: "PUT",
@@ -2827,11 +2773,16 @@
           body: JSON.stringify({ config: nextConfig }),
         });
         activeIcpProfileCache = updated;
+        await fetchJson("/api/v1/scoring/pricing-config", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ target_monthly_revenue_eur: targetRev }),
+        });
         const rescore = await fetchJson("/api/v1/scoring/rescore-all", { method: "POST" });
-        showToast(`Scoring angepasst & ${rescore.rescored_count} Leads sofort neu bewertet.`);
+        showToast(`Wunschprofil angewendet – ${rescore.rescored_count} Leads nach Nähe neu bewertet.`);
         await refreshAll();
       } catch (err) {
-        showToast(`Scoring-Speichern fehlgeschlagen: ${err.message}`, "error");
+        showToast(`Speichern fehlgeschlagen: ${err.message}`, "error");
       } finally {
         btn.disabled = false;
       }
@@ -2903,17 +2854,27 @@
 
     document.getElementById("crm-export-provider").addEventListener("change", loadLeads);
 
-    // Leads filters & pills
+    // Leads filters & unified order-bracket pills
     document.getElementById("order-range-pills").addEventListener("click", (e) => {
       const pill = e.target.closest("[data-order-range]");
       if (!pill) return;
-      selectedOrderRange = pill.dataset.orderRange || "";
-      document.querySelectorAll("#order-range-pills .filter-pill").forEach((p) => {
-        p.classList.toggle("active", p === pill);
-      });
-      loadLeads();
+      const val = pill.dataset.orderRange;
+      if (selectedOrderBrackets.has(val) && selectedOrderBrackets.size > 1) {
+        selectedOrderBrackets.delete(val);
+      } else {
+        selectedOrderBrackets.add(val);
+      }
+      renderOrderBracketPills();
+      if (document.getElementById("filter-strict-orders").checked) {
+        loadLeads();
+      }
     });
 
+    document.getElementById("filter-strict-orders").addEventListener("change", loadLeads);
+    document.getElementById("filter-min-revenue").addEventListener("input", () => {
+      clearTimeout(window.__revFilterTimer);
+      window.__revFilterTimer = setTimeout(loadLeads, 250);
+    });
     document.getElementById("filter-sku").addEventListener("change", loadLeads);
     document.getElementById("filter-tier").addEventListener("change", loadLeads);
     document.getElementById("filter-lead-type").addEventListener("change", loadLeads);
@@ -2921,10 +2882,8 @@
     document.getElementById("filter-qualified").addEventListener("change", loadLeads);
 
     document.getElementById("btn-reset-filters").addEventListener("click", () => {
-      selectedOrderRange = "";
-      document.querySelectorAll("#order-range-pills .filter-pill").forEach((p) => {
-        p.classList.toggle("active", p.dataset.orderRange === "");
-      });
+      document.getElementById("filter-strict-orders").checked = false;
+      document.getElementById("filter-min-revenue").value = "";
       document.getElementById("filter-sku").value = "";
       document.getElementById("filter-tier").value = "";
       document.getElementById("filter-lead-type").value = "";

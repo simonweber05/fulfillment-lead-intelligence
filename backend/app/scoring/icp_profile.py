@@ -100,6 +100,8 @@ class IcpProfileConfig(BaseModel):
     target_monthly_order_brackets: list[MonthlyOrderBracket] = Field(
         default_factory=lambda: ["500_1500", "1500_4000"]
     )
+    min_monthly_revenue_eur: float = Field(default=1000.0, ge=0.0)
+    target_monthly_revenue_eur: float = Field(default=2500.0, gt=0.0)
     target_parcel_volume_ranges: list[str] = Field(
         default_factory=lambda: ["10-25", "25-50", "50-100"]
     )

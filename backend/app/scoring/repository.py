@@ -243,6 +243,7 @@ class ScoringRepository:
         sales_status: str | None = None,
         monthly_order_range: str | None = None,
         sku_filter: str | None = None,
+        min_monthly_revenue_eur: Decimal | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[tuple[LeadScore, WebEntity, Domain, EntityProfile]], int]:
@@ -261,6 +262,13 @@ class ScoringRepository:
             filters.append(EntityProfile.sales_status == sales_status)
         if monthly_order_range is not None:
             filters.append(EntityProfile.monthly_order_range == monthly_order_range)
+        if min_monthly_revenue_eur is not None:
+            filters.append(
+                and_(
+                    LeadScore.estimated_monthly_revenue_eur.is_not(None),
+                    LeadScore.estimated_monthly_revenue_eur >= min_monthly_revenue_eur,
+                )
+            )
         if sku_filter == "ideal_20_500":
             filters.append(
                 and_(

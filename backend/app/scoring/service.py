@@ -356,6 +356,7 @@ class LeadScoringService:
         sales_status: str | None = None,
         monthly_order_range: str | None = None,
         sku_filter: str | None = None,
+        min_monthly_revenue_eur: float | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> LeadListResponse:
@@ -368,6 +369,7 @@ class LeadScoringService:
             sales_status=sales_status,
             monthly_order_range=monthly_order_range,
             sku_filter=sku_filter,
+            min_monthly_revenue_eur=min_monthly_revenue_eur,  # type: ignore[arg-type]
             limit=limit,
             offset=offset,
         )

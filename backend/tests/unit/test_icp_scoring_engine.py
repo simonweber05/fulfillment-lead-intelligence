@@ -264,6 +264,54 @@ def test_custom_icp_profile_config_changes_scoring_without_code_changes() -> Non
     assert res_under.dimension_scores["product_storage_fit"] == 25.0
     assert res_under.fit_score > res_large.fit_score
 
+    # Stufenlose Nähe: 450 Best./Monat liegt näher an 500–1500 als 150 Best./Monat
+    near_shop = ScoringInput(
+        domain_lifecycle_status="active",
+        has_active_exclusion=False,
+        is_ecommerce_shop=True,
+        shop_confidence=Decimal("0.900"),
+        detected_platform="shopify",
+        is_german_relevant=True,
+        legal_form="GmbH",
+        vat_id="DE123456789",
+        registration_number=None,
+        postal_code="67346",
+        city="Speyer",
+        estimated_monthly_orders=450,
+        monthly_order_range="under_500",
+        monthly_order_evidence_type="verified",
+        estimated_sku_count=600,
+        sku_count_evidence_type="verified",
+    )
+    far_shop = ScoringInput(
+        domain_lifecycle_status="active",
+        has_active_exclusion=False,
+        is_ecommerce_shop=True,
+        shop_confidence=Decimal("0.900"),
+        detected_platform="shopify",
+        is_german_relevant=True,
+        legal_form="GmbH",
+        vat_id="DE123456789",
+        registration_number=None,
+        postal_code="67346",
+        city="Speyer",
+        estimated_monthly_orders=150,
+        monthly_order_range="under_500",
+        monthly_order_evidence_type="verified",
+        estimated_sku_count=2000,
+        sku_count_evidence_type="verified",
+    )
+    mid_profile = IcpProfileConfig(
+        target_monthly_order_brackets=["500_1500"],
+        min_sku_count=20,
+        max_sku_count=500,
+    )
+    res_near = evaluate_icp_score(near_shop, profile_config=mid_profile)
+    res_far = evaluate_icp_score(far_shop, profile_config=mid_profile)
+    assert res_near.dimension_scores["shipping_volume"] > res_far.dimension_scores["shipping_volume"]
+    assert res_near.dimension_scores["product_storage_fit"] > res_far.dimension_scores["product_storage_fit"]
+    assert res_near.fit_score > res_far.fit_score
+
     with pytest.raises(ValidationError):
         FitWeightsConfig(
             outsourcing_potential=50.0,

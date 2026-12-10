@@ -245,15 +245,64 @@ def _resolve_monthly_order_bracket(data: ScoringInput) -> tuple[str, str, int | 
     return "unknown", "unknown", None
 
 
-def _is_adjacent_bracket(bracket: str, selected: set[str]) -> bool:
-    if bracket not in MONTHLY_BRACKET_ORDER or not selected:
-        return False
-    idx = MONTHLY_BRACKET_ORDER.index(bracket)
-    return any(
-        abs(idx - MONTHLY_BRACKET_ORDER.index(sel)) == 1
-        for sel in selected
-        if sel in MONTHLY_BRACKET_ORDER
+MONTHLY_BRACKET_BOUNDS: dict[str, tuple[int, int]] = {
+    "under_500": (1, 499),
+    "500_1500": (500, 1500),
+    "1500_4000": (1501, 4000),
+    "4000_plus": (4001, 15000),
+}
+
+MONTHLY_BRACKET_MIDPOINTS: dict[str, int] = {
+    "under_500": 250,
+    "500_1500": 1000,
+    "1500_4000": 2500,
+    "4000_plus": 5000,
+}
+
+
+def _compute_range_proximity(value: float, low: float, high: float) -> float:
+    """
+    Liefert 1.0, wenn `value` im Zielbereich [low, high] liegt,
+    und fällt stufenlos ab, je weiter `value` außerhalb liegt.
+    """
+    if value <= 0.0:
+        return 0.0
+    if low <= value <= high:
+        return 1.0
+    if value < low:
+        return max(0.05, min(1.0, value / max(1.0, low)))
+    return max(0.05, min(1.0, high / value))
+
+
+def _compute_order_bracket_proximity(
+    *,
+    resolved_monthly_orders: int | None,
+    order_bracket: str,
+    selected_brackets: set[str],
+) -> float:
+    if not selected_brackets or order_bracket == "unknown":
+        return 0.0
+    if order_bracket in selected_brackets:
+        return 1.0
+
+    # Stufenlose Nähe zum nächstgelegenen gewählten Bestell-Korridor berechnen
+    effective_orders = float(
+        resolved_monthly_orders
+        if resolved_monthly_orders is not None
+        else MONTHLY_BRACKET_MIDPOINTS.get(order_bracket, 0)
     )
+    if effective_orders <= 0.0:
+        return 0.0
+
+    best = 0.0
+    for sel in selected_brackets:
+        bounds = MONTHLY_BRACKET_BOUNDS.get(sel)
+        if bounds is None:
+            continue
+        prox = _compute_range_proximity(effective_orders, float(bounds[0]), float(bounds[1]))
+        if prox > best:
+            best = prox
+    return best
 
 
 def _determine_lead_type(fulfillment_status: str, warehouse_type: str) -> LeadType:
@@ -457,7 +506,7 @@ def evaluate_icp_score(
             )
     outsourcing_score = round(min(1.0, outsourcing_ratio) * fw.outsourcing_potential, 2)
 
-    # 1b. Monatliche Bestellungen (Standard: 35 % – nach wählbaren Zielkorridoren)
+    # 1b. Monatliche Bestellungen (35 % – stufenlose Nähe zum gewählten Wunsch-Korridor)
     volume_ratio = 0.0
     order_bracket, order_ev_type, resolved_monthly_orders = _resolve_monthly_order_bracket(data)
     selected_brackets = set(profile.target_monthly_order_brackets or [])
@@ -469,15 +518,18 @@ def evaluate_icp_score(
             if resolved_monthly_orders is not None
             else f"Bestell-Korridor {bracket_label}"
         )
-        if order_bracket in selected_brackets:
-            volume_ratio = 1.0 if order_ev_type == "verified" else 0.75
-            vol_reason = f"{count_prefix} ({order_ev_type}) liegt im gewählten Zielkorridor."
-        elif _is_adjacent_bracket(order_bracket, selected_brackets):
-            volume_ratio = 0.45 if order_ev_type == "verified" else 0.35
-            vol_reason = f"{count_prefix} ({order_ev_type}) liegt nahe am Zielkorridor."
+        proximity = _compute_order_bracket_proximity(
+            resolved_monthly_orders=resolved_monthly_orders,
+            order_bracket=order_bracket,
+            selected_brackets=selected_brackets,
+        )
+        ev_factor = 1.0 if order_ev_type == "verified" else 0.80
+        volume_ratio = round(proximity * ev_factor, 4)
+        pct = int(round(proximity * 100))
+        if proximity >= 0.99:
+            vol_reason = f"{count_prefix} ({order_ev_type}) trifft deinen Wunsch-Korridor (100 % Passung)."
         else:
-            volume_ratio = 0.15
-            vol_reason = f"{count_prefix} ({order_ev_type}) liegt außerhalb des Zielkorridors."
+            vol_reason = f"{count_prefix} ({order_ev_type}) liegt bei {pct} % Nähe zum Wunsch-Korridor."
         reasons.append(
             ScoreReason(
                 dimension="shipping_volume",
@@ -488,29 +540,29 @@ def evaluate_icp_score(
         )
     shipping_volume_score = round(volume_ratio * fw.shipping_volume, 2)
 
-    # 1c. SKU-Anzahl & Plattform-Fit (Standard: 25 % – 70 % SKUs, 30 % Plattform)
+    # 1c. SKU-Anzahl & Plattform-Fit (25 % – stufenlose Nähe zum Wunsch-SKU-Bereich)
     product_ratio = 0.0
     sku_ev_type = (data.sku_count_evidence_type or "unknown").strip().lower()
     if data.estimated_sku_count is not None and data.estimated_sku_count > 0:
         skus = int(data.estimated_sku_count)
-        if profile.min_sku_count <= skus <= profile.max_sku_count:
-            sku_sub = 1.0 if sku_ev_type == "verified" else 0.85
+        sku_prox = _compute_range_proximity(
+            float(skus),
+            float(profile.min_sku_count),
+            float(profile.max_sku_count),
+        )
+        sku_ev_factor = 1.0 if sku_ev_type == "verified" else 0.85
+        sku_sub = round(sku_prox * sku_ev_factor, 4)
+        sku_pct = int(round(sku_prox * 100))
+        if sku_prox >= 0.99:
             sku_reason = (
-                f"{skus} unterschiedliche SKUs ({sku_ev_type}) im Zielbereich "
-                f"({profile.min_sku_count}–{profile.max_sku_count} SKUs)."
-            )
-        elif (
-            max(1, profile.min_sku_count // 2) <= skus < profile.min_sku_count
-            or profile.max_sku_count < skus <= profile.max_sku_count * 3
-        ):
-            sku_sub = 0.50
-            sku_reason = (
-                f"{skus} SKUs ({sku_ev_type}) leicht außerhalb des Zielbereichs "
+                f"{skus} unterschiedliche SKUs ({sku_ev_type}) im Wunschbereich "
                 f"({profile.min_sku_count}–{profile.max_sku_count} SKUs)."
             )
         else:
-            sku_sub = 0.20
-            sku_reason = f"{skus} SKUs ({sku_ev_type}) deutlich außerhalb des Zielbereichs."
+            sku_reason = (
+                f"{skus} SKUs ({sku_ev_type}) – {sku_pct} % Nähe zum Wunschbereich "
+                f"({profile.min_sku_count}–{profile.max_sku_count} SKUs)."
+            )
         product_ratio += 0.70 * sku_sub
         reasons.append(
             ScoreReason(

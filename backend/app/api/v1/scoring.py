@@ -86,6 +86,7 @@ def list_scored_leads(
     sku_filter: Literal["ideal_20_500", "under_20", "over_500", "unknown"] | None = Query(
         default=None
     ),
+    min_monthly_revenue_eur: float | None = Query(default=None, ge=0.0),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     service: LeadScoringService = Depends(get_lead_scoring_service),
@@ -99,6 +100,7 @@ def list_scored_leads(
         sales_status=sales_status,
         monthly_order_range=monthly_order_range,
         sku_filter=sku_filter,
+        min_monthly_revenue_eur=min_monthly_revenue_eur,
         limit=limit,
         offset=offset,
     )
