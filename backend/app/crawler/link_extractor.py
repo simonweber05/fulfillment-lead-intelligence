@@ -124,11 +124,20 @@ def parse_html_document(
     max_text_chars: int = 120_000,
 ) -> ParsedHtmlDocument:
     parser = _PageHtmlParser()
-    parser.feed(html)
+    parser.feed(html.replace("\x00", ""))
     parser.close()
 
-    title = " ".join(" ".join(parser.title_parts).split()) or None
-    full_text = re.sub(r"\s+", " ", " ".join(parser.text_parts)).strip()[:max_text_chars]
+    title = (" ".join(" ".join(parser.title_parts).split()).replace("\x00", "")) or None
+    meta_description = (
+        parser.meta_description.replace("\x00", "")
+        if parser.meta_description is not None
+        else None
+    )
+    full_text = (
+        re.sub(r"\s+", " ", " ".join(parser.text_parts))
+        .replace("\x00", "")
+        .strip()[:max_text_chars]
+    )
 
     seen_urls: set[str] = set()
     extracted_links: list[ExtractedLink] = []
@@ -167,15 +176,15 @@ def parse_html_document(
         category = classify_internal_link(norm.path, anchor_text)
         extracted_links.append(
             ExtractedLink(
-                url=clean_target,
-                anchor_text=anchor_text[:200],
+                url=clean_target.replace("\x00", ""),
+                anchor_text=anchor_text.replace("\x00", "")[:200],
                 category=category,
             )
         )
 
     return ParsedHtmlDocument(
         title=title,
-        meta_description=parser.meta_description,
+        meta_description=meta_description,
         text_content=full_text,
         links=extracted_links,
     )

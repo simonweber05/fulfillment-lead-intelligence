@@ -151,7 +151,7 @@ class SafeHttpClient:
 
                         raw_bytes = b"".join(chunks)
                         encoding = response.encoding or "utf-8"
-                        decoded_text = raw_bytes.decode(encoding, errors="replace")
+                        decoded_text = raw_bytes.decode(encoding, errors="replace").replace("\x00", "")
                         duration_ms = int((time.monotonic() - start_mono) * 1000)
 
                         return FetchResult(

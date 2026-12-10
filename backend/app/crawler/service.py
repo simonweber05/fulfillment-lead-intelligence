@@ -212,8 +212,22 @@ class WebsiteCrawlerService:
             )
             self._db.commit()
             return self._to_run_read(finalized, web_entity.public_id)
-        except Exception:
+        except Exception as exc:
             self._db.rollback()
+            try:
+                self._repo.finalize_crawl_run(
+                    run=run,
+                    status="failed",
+                    final_url=None,
+                    robots_allowed=run.robots_allowed,
+                    pages_fetched=0,
+                    error_code="unexpected_error",
+                    error_message=str(exc)[:1000],
+                    completed_at=datetime.now(timezone.utc),
+                )
+                self._db.commit()
+            except Exception:
+                self._db.rollback()
             raise
 
     @staticmethod

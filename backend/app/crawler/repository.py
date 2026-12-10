@@ -15,6 +15,14 @@ class WebEntityNotFoundError(LookupError):
     pass
 
 
+def _strip_nul(value: str) -> str:
+    return value.replace("\x00", "")
+
+
+def _strip_nul_opt(value: str | None) -> str | None:
+    return value.replace("\x00", "") if value is not None else None
+
+
 class CrawlerRepository:
     def __init__(self, db: Session) -> None:
         self._db = db
@@ -70,22 +78,27 @@ class CrawlerRepository:
         fetch_duration_ms: int,
         fetched_at: datetime,
     ) -> FetchedPage:
-        content_hash = hashlib.sha256(raw_html.encode("utf-8", errors="replace")).hexdigest()
+        clean_html = _strip_nul(raw_html)
+        clean_links = [
+            {_strip_nul(str(k)): _strip_nul(str(v)) for k, v in item.items()}
+            for item in extracted_links
+        ]
+        content_hash = hashlib.sha256(clean_html.encode("utf-8", errors="replace")).hexdigest()
         page = FetchedPage(
             crawl_run_id=crawl_run_id,
             domain_id=domain_id,
             web_entity_id=web_entity_id,
-            page_category=page_category,
-            requested_url=requested_url,
-            final_url=final_url,
+            page_category=_strip_nul(page_category),
+            requested_url=_strip_nul(requested_url),
+            final_url=_strip_nul(final_url),
             http_status=http_status,
-            content_type=content_type,
+            content_type=_strip_nul_opt(content_type),
             content_hash=content_hash,
-            title=title,
-            meta_description=meta_description,
-            text_content=text_content,
-            html_snapshot=raw_html[:250_000],
-            extracted_links=extracted_links,
+            title=_strip_nul_opt(title),
+            meta_description=_strip_nul_opt(meta_description),
+            text_content=_strip_nul(text_content),
+            html_snapshot=clean_html[:250_000],
+            extracted_links=clean_links,
             fetch_duration_ms=fetch_duration_ms,
             fetched_at=fetched_at,
         )

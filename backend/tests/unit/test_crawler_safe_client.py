@@ -151,3 +151,39 @@ def test_safe_client_distinguishes_dns_error_from_ssrf_block() -> None:
     checker = RobotsPolicyChecker(client)
     # DNS-Fehler bei robots.txt wird nicht als robots_disallowed fehlklassifiziert
     assert asyncio.run(checker.is_allowed("https://does-not-exist-xyz.de/")) is True
+
+
+def test_safe_client_and_html_parser_strip_nul_bytes() -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "text/html; charset=utf-8"},
+            content=(
+                b"<html><head>"
+                b"<title>Shop\x00Title &#0;Test</title>"
+                b'<meta name="description" content="Desc\x00&#x00;ription" />'
+                b"</head><body>"
+                b"<p>Hallo\x00Welt &#0;Shop</p>"
+                b'<a href="/impressum">Impres\x00sum&#0;</a>'
+                b"</body></html>"
+            ),
+        )
+
+    client = SafeHttpClient(
+        ip_resolver=lambda _host: ["93.184.216.34"],
+        transport=httpx.MockTransport(handler),
+    )
+    res = asyncio.run(client.get_text("https://nul-shop.de/"))
+    assert "\x00" not in res.text
+
+    parsed = parse_html_document(
+        res.text,
+        base_url="https://nul-shop.de/",
+        allowed_registrable_domain="nul-shop.de",
+        allowed_canonical_host="nul-shop.de",
+        is_hosted_shop=False,
+    )
+    assert parsed.title is not None and "\x00" not in parsed.title
+    assert parsed.meta_description is not None and "\x00" not in parsed.meta_description
+    assert "\x00" not in parsed.text_content
+    assert parsed.links and all("\x00" not in lk.anchor_text and "\x00" not in lk.url for lk in parsed.links)
