@@ -2,7 +2,10 @@ from fastapi.testclient import TestClient
 import pytest
 from sqlalchemy import text
 
-from app.auth.service import get_active_hubspot_token_from_db
+from app.auth.service import (
+    get_active_dataforseo_credentials_from_db,
+    get_active_hubspot_token_from_db,
+)
 from app.db.session import SessionLocal
 from app.main import create_app
 
@@ -76,13 +79,37 @@ def test_register_login_profile_and_hubspot_integration_flow() -> None:
         with SessionLocal() as db:
             assert get_active_hubspot_token_from_db(db) == "pat-eu1-secret-token-9876"
 
-        # 5. Integration trennen
+        # 5. DataForSEO-Integration (Login + API-Passwort) verbinden & prüfen
+        dfs_conn = client.put(
+            "/api/v1/integrations/dataforseo",
+            json={
+                "login": "api@weber-simon.de",
+                "access_token": "dfs-super-secret-pass-4321",
+            },
+        )
+        assert dfs_conn.status_code == 200
+        dfs_data = dfs_conn.json()
+        assert dfs_data["is_connected"] is True
+        assert dfs_data["login"] == "api@weber-simon.de"
+        assert dfs_data["masked_token"] == "dfs-su••••4321"
+        with SessionLocal() as db:
+            assert get_active_dataforseo_credentials_from_db(db) == (
+                "api@weber-simon.de",
+                "dfs-super-secret-pass-4321",
+            )
+
+        # Pipeline-Status meldet dataforseo_connected = True
+        pipe_status = client.get("/api/v1/pipeline/status")
+        assert pipe_status.status_code == 200
+        assert pipe_status.json()["dataforseo_connected"] is True
+
+        # 6. Integration trennen
         disc = client.delete("/api/v1/integrations/hubspot")
         assert disc.status_code == 204
         with SessionLocal() as db:
             assert get_active_hubspot_token_from_db(db) is None
 
-        # 6. Logout & erneuter Login
+        # 7. Logout & erneuter Login
         assert client.post("/api/v1/auth/logout").status_code == 204
         assert client.get("/api/v1/auth/me").status_code == 401
 

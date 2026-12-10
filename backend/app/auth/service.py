@@ -57,6 +57,9 @@ class IntegrationCatalogItem(BaseModel):
     description: str
     credential_label: str
     credential_placeholder: str
+    requires_login: bool = False
+    login_label: str | None = None
+    login_placeholder: str | None = None
     supports_live_sync: bool = False
 
 
@@ -67,8 +70,12 @@ class IntegrationRead(BaseModel):
     description: str
     credential_label: str
     credential_placeholder: str
+    requires_login: bool = False
+    login_label: str | None = None
+    login_placeholder: str | None = None
     supports_live_sync: bool = False
     is_connected: bool = False
+    login: str | None = None
     masked_token: str | None = None
     settings: dict[str, object] = Field(default_factory=dict)
     last_tested_at: datetime | None = None
@@ -77,11 +84,24 @@ class IntegrationRead(BaseModel):
 
 
 class IntegrationUpdate(BaseModel):
+    login: str | None = Field(default=None, max_length=255)
     access_token: str = Field(min_length=4, max_length=2048)
     settings: dict[str, object] = Field(default_factory=dict)
 
 
 INTEGRATION_CATALOG: tuple[IntegrationCatalogItem, ...] = (
+    IntegrationCatalogItem(
+        provider="dataforseo",
+        display_name="DataForSEO (Shop-Suche)",
+        category="Discovery",
+        description="Findet echte E-Commerce-Shops über Google-Suchergebnisse – direkt ohne .env konfigurierbar.",
+        requires_login=True,
+        login_label="DataForSEO Login (E-Mail)",
+        login_placeholder="user@firma.de",
+        credential_label="DataForSEO API-Passwort",
+        credential_placeholder="API-Passwort aus DataForSEO Dashboard",
+        supports_live_sync=True,
+    ),
     IntegrationCatalogItem(
         provider="hubspot",
         display_name="HubSpot CRM",
@@ -179,6 +199,24 @@ def get_active_hubspot_token_from_db(db: Session) -> str | None:
         return None
     token = (row.credentials or {}).get("access_token")
     return str(token).strip() if token else None
+
+
+def get_active_dataforseo_credentials_from_db(db: Session) -> tuple[str | None, str | None]:
+    row = db.execute(
+        select(AppIntegration)
+        .where(
+            AppIntegration.provider == "dataforseo",
+            AppIntegration.is_connected.is_(True),
+        )
+        .order_by(AppIntegration.updated_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if row is None:
+        return None, None
+    creds = row.credentials or {}
+    login = str(creds.get("login", "")).strip() or None
+    password = str(creds.get("access_token", "")).strip() or None
+    return login, password
 
 
 class AuthService:
@@ -289,7 +327,9 @@ class AuthService:
         result: list[IntegrationRead] = []
         for item in INTEGRATION_CATALOG:
             row = by_provider.get(item.provider)
-            token = (row.credentials or {}).get("access_token") if row else None
+            creds = (row.credentials or {}) if row else {}
+            token = creds.get("access_token")
+            login_val = creds.get("login")
             result.append(
                 IntegrationRead(
                     provider=item.provider,
@@ -298,8 +338,12 @@ class AuthService:
                     description=item.description,
                     credential_label=item.credential_label,
                     credential_placeholder=item.credential_placeholder,
+                    requires_login=item.requires_login,
+                    login_label=item.login_label,
+                    login_placeholder=item.login_placeholder,
                     supports_live_sync=item.supports_live_sync,
                     is_connected=bool(row.is_connected) if row else False,
+                    login=str(login_val) if login_val else None,
                     masked_token=_mask_secret(str(token)) if token else None,
                     settings=dict(row.settings or {}) if row else {},
                     last_tested_at=row.last_tested_at if row else None,
@@ -329,13 +373,18 @@ class AuthService:
         ).scalar_one_or_none()
 
         token_val = payload.access_token.strip()
+        login_val = (payload.login or "").strip() or None
+        creds_dict: dict[str, object] = {"access_token": token_val}
+        if login_val is not None:
+            creds_dict["login"] = login_val
+
         if row is None:
             row = AppIntegration(
                 user_id=user.id,
                 provider=key,
                 display_name=catalog_item.display_name,
                 is_connected=True,
-                credentials={"access_token": token_val},
+                credentials=creds_dict,
                 settings=dict(payload.settings or {}),
                 last_tested_at=None,
                 last_error=None,
@@ -345,7 +394,7 @@ class AuthService:
             self._db.add(row)
         else:
             row.is_connected = True
-            row.credentials = {"access_token": token_val}
+            row.credentials = creds_dict
             row.settings = dict(payload.settings or {})
             row.last_error = None
             row.updated_at = now
@@ -359,8 +408,12 @@ class AuthService:
             description=catalog_item.description,
             credential_label=catalog_item.credential_label,
             credential_placeholder=catalog_item.credential_placeholder,
+            requires_login=catalog_item.requires_login,
+            login_label=catalog_item.login_label,
+            login_placeholder=catalog_item.login_placeholder,
             supports_live_sync=catalog_item.supports_live_sync,
             is_connected=True,
+            login=login_val,
             masked_token=_mask_secret(token_val),
             settings=dict(row.settings or {}),
             last_tested_at=row.last_tested_at,

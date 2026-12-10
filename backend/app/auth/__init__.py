@@ -9,6 +9,7 @@ from app.auth.service import (
     RegisterRequest,
     SESSION_COOKIE_NAME,
     UserRead,
+    get_active_dataforseo_credentials_from_db,
     get_active_hubspot_token_from_db,
 )
 
@@ -23,5 +24,6 @@ __all__ = [
     "RegisterRequest",
     "SESSION_COOKIE_NAME",
     "UserRead",
+    "get_active_dataforseo_credentials_from_db",
     "get_active_hubspot_token_from_db",
 ]

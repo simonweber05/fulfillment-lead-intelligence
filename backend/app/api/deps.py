@@ -4,7 +4,10 @@ from fastapi import Depends
 from redis.asyncio import Redis, from_url as redis_from_url
 from sqlalchemy.orm import Session
 
-from app.auth.service import get_active_hubspot_token_from_db
+from app.auth.service import (
+    get_active_dataforseo_credentials_from_db,
+    get_active_hubspot_token_from_db,
+)
 from app.core.config import settings
 from app.crawler.safe_client import SafeHttpClient
 from app.crawler.service import WebsiteCrawlerService
@@ -30,18 +33,31 @@ def get_domain_registry_service(
     return DomainRegistryService(db)
 
 
-def get_discovery_provider_registry() -> DiscoveryProviderRegistry:
+def build_discovery_provider_registry(
+    db: Session | None = None,
+) -> DiscoveryProviderRegistry:
+    db_login: str | None = None
+    db_password: str | None = None
+    if db is not None:
+        db_login, db_password = get_active_dataforseo_credentials_from_db(db)
+
     registry = DiscoveryProviderRegistry()
     registry.register(
         DataForSEOAdapter(
-            login=settings.dataforseo_login,
-            password=settings.dataforseo_password,
+            login=db_login or settings.dataforseo_login,
+            password=db_password or settings.dataforseo_password,
             base_url=settings.dataforseo_base_url,
             timeout_seconds=settings.dataforseo_timeout_seconds,
             max_retries=settings.dataforseo_max_retries,
         )
     )
     return registry
+
+
+def get_discovery_provider_registry(
+    db: Session = Depends(get_db),
+) -> DiscoveryProviderRegistry:
+    return build_discovery_provider_registry(db=db)
 
 
 def get_discovery_service(

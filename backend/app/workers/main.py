@@ -7,7 +7,7 @@ import time
 
 from redis.asyncio import from_url as redis_from_url
 
-from app.api.deps import get_discovery_provider_registry
+from app.api.deps import build_discovery_provider_registry
 from app.core.config import settings
 from app.core.logging import configure_logging
 from app.db.session import SessionLocal
@@ -96,7 +96,7 @@ async def run_worker_loop(
 
     redis_client = redis_from_url(settings.redis_url, decode_responses=True)
     queue = RedisJobQueue(redis_client)
-    provider_registry = get_discovery_provider_registry()
+    provider_registry = build_discovery_provider_registry()
     ctx = JobExecutionContext(
         session_factory=SessionLocal,
         provider_registry=provider_registry,

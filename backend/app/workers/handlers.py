@@ -5,8 +5,11 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from app.auth.service import get_active_dataforseo_credentials_from_db
+from app.core.config import settings
 from app.crawler.safe_client import SafeHttpClient
 from app.crawler.service import WebsiteCrawlerService
+from app.discovery.providers import DataForSEOAdapter
 from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.repository import DiscoveryRepository
 from app.discovery.scheduler import DiscoveryService
@@ -39,7 +42,22 @@ async def execute_job(job: JobMessage, ctx: JobExecutionContext) -> dict[str, An
         auto_enrich = bool(job.payload.get("auto_enrich", False))
 
         with ctx.session_factory() as db:
-            service = DiscoveryService(db=db, provider_registry=ctx.provider_registry)
+            db_login, db_password = get_active_dataforseo_credentials_from_db(db)
+            effective_registry = ctx.provider_registry
+            if db_login and db_password:
+                effective_registry = DiscoveryProviderRegistry()
+                for code, adapter in ctx.provider_registry._providers.items():  # noqa: SLF001
+                    effective_registry.register(adapter)
+                effective_registry.register(
+                    DataForSEOAdapter(
+                        login=db_login,
+                        password=db_password,
+                        base_url=settings.dataforseo_base_url,
+                        timeout_seconds=settings.dataforseo_timeout_seconds,
+                        max_retries=settings.dataforseo_max_retries,
+                    )
+                )
+            service = DiscoveryService(db=db, provider_registry=effective_registry)
             run = await service.run_query(query_public_id, depth=depth)
 
         if run.status == "failed":

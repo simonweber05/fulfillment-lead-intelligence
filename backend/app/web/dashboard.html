@@ -1113,6 +1113,56 @@
       padding-top: 4px;
       border-top: 1px solid #f1f5f9;
     }
+
+    /* Guided 3-Step Pipeline Stepper */
+    .stepper-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (max-width: 960px) {
+      .stepper-grid { grid-template-columns: 1fr; }
+    }
+
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .step-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 800;
+      font-size: 0.82rem;
+      margin-right: 8px;
+    }
+
+    .step-stat {
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: var(--text);
+    }
   </style>
 </head>
 <body>
@@ -1387,40 +1437,79 @@
     </div>
 
     <!-- ================================================================ -->
-    <!-- VIEW 2: SHOP-SUCHE / DISCOVERY & CRAWL-PIPELINE                  -->
+    <!-- VIEW 2: SHOP-SUCHE & GEFÜHRTER 3-SCHRITT-PROZESS                 -->
     <!-- ================================================================ -->
     <div id="view-discovery" class="view-section">
-      <section class="kpi-grid" aria-label="Discovery &amp; Crawl KPIs">
-        <div class="kpi-card">
-          <div class="kpi-label">Entdeckte Domains</div>
-          <div class="kpi-value" id="kpi-domains-total">–</div>
-          <div class="kpi-sub" id="kpi-domains-sub">Aktiv: – · Gesperrt: – · Unerreichbar: –</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Erkannte E-Commerce-Shops</div>
-          <div class="kpi-value" id="kpi-shops-detected">–</div>
-          <div class="kpi-sub" id="kpi-shops-sub">Gecrawlt: – · Profiliert: –</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Discovery-Kosten &amp; CPQL</div>
-          <div class="kpi-value" id="kpi-total-cost">–</div>
-          <div class="kpi-sub" id="kpi-cpql-sub">Läufe: – · CPQL: –</div>
-        </div>
+      <!-- Geführter 3-Schritt-Stepper -->
+      <section class="stepper-grid" aria-label="3-Schritt-Workflow">
+        <article class="step-card">
+          <div>
+            <div class="step-card-head">
+              <div><span class="step-num">1</span><strong>Shops finden (DataForSEO → DB)</strong></div>
+              <span id="step1-dfs-badge" class="badge tier-D">Prüfe…</span>
+            </div>
+            <div class="step-stat" id="step1-domains-count" style="margin-top:8px;">– Domains</div>
+            <div class="muted" id="kpi-domains-sub">Aktiv: – · Gesperrt: – · Unerreichbar: –</div>
+            <div class="muted" id="kpi-cpql-sub" style="margin-top:4px;">Kosten: <strong id="kpi-total-cost">–</strong> · Läufe: –</div>
+          </div>
+          <div class="muted" style="font-size:0.8rem;">
+            Wähle unten Branchen &amp; Region aus, um neue Shops in die Datenbank zu laden.
+          </div>
+        </article>
+
+        <article class="step-card">
+          <div>
+            <div class="step-card-head">
+              <div><span class="step-num">2</span><strong>Websites analysieren</strong></div>
+              <span id="step2-pending-badge" class="badge tier-B">– offen</span>
+            </div>
+            <div class="step-stat" id="step2-profiled-count" style="margin-top:8px;">– profiliert</div>
+            <div class="muted" id="kpi-shops-sub">Erkannte Shops: <strong id="kpi-shops-detected">–</strong> · Gecrawlt: –</div>
+          </div>
+          <div class="controls-row" style="align-items:center;">
+            <select id="step2-batch-limit" style="min-width:95px;padding:6px 8px;">
+              <option value="25">25 Shops</option>
+              <option value="50" selected>50 Shops</option>
+              <option value="100">100 Shops</option>
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-batch-enrich" style="flex:1;">
+              Schritt 2 starten
+            </button>
+          </div>
+        </article>
+
+        <article class="step-card">
+          <div>
+            <div class="step-card-head">
+              <div><span class="step-num">3</span><strong>Leads bewerten &amp; filtern</strong></div>
+              <span id="step3-qualified-badge" class="badge tier-A">– qualifiziert</span>
+            </div>
+            <div class="step-stat" id="step3-scored-count" style="margin-top:8px;">– bewertet</div>
+            <div class="muted">Berechnet Scores &amp; Umsatzpotenzial für alle analysierten Shops.</div>
+          </div>
+          <div class="controls-row">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-step3-rescore" style="flex:1;">
+              Schritt 3: Jetzt bewerten
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-step3-to-leads">
+              Leads →
+            </button>
+          </div>
+        </article>
       </section>
 
       <section class="panel">
         <div class="panel-header">
-          <h2 class="panel-title">Ein-Klick-Shop-Suche (Massen-Discovery)</h2>
-          <div class="controls-row">
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-batch-enrich">
-              Unanalysierte Domains anreichern
-            </button>
-            <div class="preset-bar" style="margin-bottom: 0;">
+          <div>
+            <h2 class="panel-title">Schritt 1: Neue Shops suchen (DataForSEO)</h2>
+            <span class="muted">Wähle deine Branchen – jede Suchanfrage läuft einmalig mit Kostenvorschau.</span>
+          </div>
+          <div class="preset-bar" style="margin-bottom: 0;">
             <button type="button" class="btn btn-secondary btn-sm" id="preset-d2c">
-              3PL D2C-Starterpaket (10 Branchen)
+              Top 10 D2C-Branchen
             </button>
             <button type="button" class="btn btn-secondary btn-sm" id="preset-de">
-              Deutschlandweit (Max. Shops)
+              Deutschlandweit
             </button>
             <button type="button" class="btn btn-secondary btn-sm" id="preset-corridor">
               Rhein-Neckar / Pfalz
@@ -1428,18 +1517,16 @@
             <button type="button" class="btn btn-secondary btn-sm" id="preset-clear">
               Auswahl leeren
             </button>
-            </div>
           </div>
-        </div>
-
-        <div class="info-callout">
-          <strong>Kostenschutz aktiv:</strong> Wähle einmal mehrere Branchen und eine hohe Suchtiefe (z. B. 50 oder 100 Ergebnisse pro Query), um mit <strong>einem Klick hunderte Shops</strong> zu finden. Jede Suchanfrage läuft genau <strong>einmalig</strong> (kein automatischer Wochen-Rerun) und bereits früher ausgeführte Queries werden automatisch übersprungen.
         </div>
 
         <div class="campaign-layout">
           <div>
             <div class="field-block">
-              <label>1. Branchen / Nischen anklicken (Mehrfachauswahl)</label>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <label style="margin:0;">1. Branchen auswählen (<span id="selected-cats-count">0</span> gewählt)</label>
+                <input type="text" id="category-search" placeholder="Branche suchen…" style="padding:5px 9px;font-size:0.82rem;min-width:170px;" />
+              </div>
               <div id="category-chips" class="chip-group"></div>
             </div>
 
@@ -1449,12 +1536,12 @@
                 type="text"
                 id="custom-categories"
                 class="full-width"
-                placeholder="z. B. Gewürze, Hunde-Snacks, Yogamatten, Bartpflege"
+                placeholder="z. B. Bartpflege, Hunde-Snacks, Yogamatten, Matcha"
               />
             </div>
 
             <div class="field-block">
-              <label for="campaign-regions">2. Regionen (leer lassen = deutschlandweit für maximale Shop-Anzahl)</label>
+              <label for="campaign-regions">2. Regionen (leer = deutschlandweit für maximale Treffer)</label>
               <input
                 type="text"
                 id="campaign-regions"
@@ -1463,25 +1550,24 @@
               />
             </div>
 
-            <div class="field-block">
-              <label>3. Such-Intents</label>
-              <div id="intent-chips" class="chip-group"></div>
-            </div>
-
             <div class="controls-row">
               <div class="field">
-                <label for="campaign-depth">Ergebnisse pro Query (Depth)</label>
+                <label>3. Such-Intents</label>
+                <div id="intent-chips" class="chip-group" style="margin-top:0;"></div>
+              </div>
+              <div class="field">
+                <label for="campaign-depth">Treffer pro Query</label>
                 <select id="campaign-depth">
-                  <option value="30">30 Treffer (~$0.0050 / Query)</option>
-                  <option value="50" selected>50 Treffer – Empfohlen (~$0.0080 / Query)</option>
-                  <option value="100">100 Treffer – Maximum (~$0.0155 / Query)</option>
+                  <option value="30">30 Treffer (~$0.0050)</option>
+                  <option value="50" selected>50 Treffer – Empfohlen (~$0.0080)</option>
+                  <option value="100">100 Treffer – Max (~$0.0155)</option>
                 </select>
               </div>
               <div class="field">
                 <label for="campaign-provider">Provider</label>
                 <select id="campaign-provider">
-                  <option value="dataforseo" selected>dataforseo (Live Google DE)</option>
-                  <option value="mock">mock (Test / $0.00)</option>
+                  <option value="dataforseo" selected>DataForSEO (Google DE)</option>
+                  <option value="mock">Mock (Test / $0.00)</option>
                 </select>
               </div>
             </div>
@@ -1489,11 +1575,11 @@
             <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 4px;">
               <label class="checkbox-inline">
                 <input type="checkbox" id="campaign-skip-existing" checked />
-                <strong>Bereits ausgeführte Queries überspringen</strong> (verhindert doppelte DataForSEO-Kosten)
+                <strong>Bereits ausgeführte Queries überspringen</strong> (verhindert doppelte Kosten)
               </label>
               <label class="checkbox-inline">
-                <input type="checkbox" id="campaign-auto-enrich" checked />
-                Alle gefundenen Shops sofort automatisch crawlen, extrahieren &amp; bewerten (Auto-Enrich)
+                <input type="checkbox" id="campaign-auto-enrich" />
+                Direkt automatisch Schritt 2 &amp; 3 mitstarten (optional – empfohlen: Schritte getrennt ausführen)
               </label>
             </div>
           </div>
@@ -1686,6 +1772,18 @@
       "Babybedarf",
       "Geschenkideen",
       "Wein",
+      "Sport & Fitness",
+      "Gewürze",
+      "Mode & Accessoires",
+      "Schmuck",
+      "Hundezubehör",
+      "Spielzeug",
+      "Schreibwaren",
+      "Fahrrad & E-Bike",
+      "Garten & Pflanzen",
+      "Küche & Haushalt",
+      "Elektronik-Zubehör",
+      "Pflege & Hygiene",
     ];
 
     const PRESET_INTENTS = [
@@ -1748,6 +1846,7 @@
       updateBannerToLeadsVisibility();
       if (tabName === "discovery") {
         loadOverview();
+        loadPipelineWorkflowStatus();
         refreshCampaignPreview();
         loadQueriesHistory();
       } else if (tabName === "profile") {
@@ -1762,10 +1861,20 @@
 
     function renderChips() {
       const catWrap = document.getElementById("category-chips");
-      catWrap.innerHTML = PRESET_CATEGORIES.map((cat) => {
-        const cls = selectedCategories.has(cat) ? "chip selected" : "chip";
-        return `<button type="button" class="${cls}" data-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`;
-      }).join("");
+      const searchEl = document.getElementById("category-search");
+      const query = searchEl ? searchEl.value.trim().toLowerCase() : "";
+      const visibleCats = query
+        ? PRESET_CATEGORIES.filter((c) => c.toLowerCase().includes(query))
+        : PRESET_CATEGORIES;
+      catWrap.innerHTML = visibleCats
+        .map((cat) => {
+          const cls = selectedCategories.has(cat) ? "chip selected" : "chip";
+          return `<button type="button" class="${cls}" data-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`;
+        })
+        .join("");
+
+      const countEl = document.getElementById("selected-cats-count");
+      if (countEl) countEl.textContent = selectedCategories.size;
 
       const intWrap = document.getElementById("intent-chips");
       intWrap.innerHTML = PRESET_INTENTS.map((intent) => {
@@ -1884,28 +1993,59 @@
       }
     }
 
+    async function loadPipelineWorkflowStatus() {
+      try {
+        const st = await fetchJson("/api/v1/pipeline/status");
+        const dfsBadge = document.getElementById("step1-dfs-badge");
+        if (dfsBadge) {
+          dfsBadge.textContent = st.dataforseo_connected ? "DataForSEO aktiv" : "DataForSEO verbinden";
+          dfsBadge.className = st.dataforseo_connected ? "badge tier-A" : "badge tier-C";
+        }
+        const s1 = document.getElementById("step1-domains-count");
+        if (s1) s1.textContent = `${st.domains_discovered} Domains`;
+
+        const s2Badge = document.getElementById("step2-pending-badge");
+        if (s2Badge) s2Badge.textContent = `${st.entities_unanalyzed} offen`;
+        const s2Count = document.getElementById("step2-profiled-count");
+        if (s2Count) s2Count.textContent = `${st.entities_profiled} profiliert`;
+
+        const s3Badge = document.getElementById("step3-qualified-badge");
+        if (s3Badge) s3Badge.textContent = `${st.qualified_leads} qualifiziert`;
+        const s3Count = document.getElementById("step3-scored-count");
+        if (s3Count) s3Count.textContent = `${st.leads_scored} bewertet`;
+      } catch (_err) {
+        // Optional
+      }
+    }
+
     async function loadOverview() {
       const data = await fetchJson("/api/v1/analytics/overview");
-      document.getElementById("kpi-domains-total").textContent = data.domains_total;
-      document.getElementById("kpi-domains-sub").textContent =
-        `Aktiv: ${data.domains_active} · Gesperrt: ${data.domains_excluded} · Unerreichbar: ${data.domains_unreachable}`;
+      const domTotalEl = document.getElementById("kpi-domains-total");
+      if (domTotalEl) domTotalEl.textContent = data.domains_total;
+      const domSubEl = document.getElementById("kpi-domains-sub");
+      if (domSubEl) {
+        domSubEl.textContent = `Aktiv: ${data.domains_active} · Gesperrt: ${data.domains_excluded} · Unerreichbar: ${data.domains_unreachable}`;
+      }
 
-      document.getElementById("kpi-shops-detected").textContent = data.shops_detected;
-      document.getElementById("kpi-shops-sub").textContent =
-        `Gecrawlt: ${data.entities_crawled} · Profiliert: ${data.entities_profiled}`;
+      const shopsEl = document.getElementById("kpi-shops-detected");
+      if (shopsEl) shopsEl.textContent = data.shops_detected;
+      const shopsSubEl = document.getElementById("kpi-shops-sub");
+      if (shopsSubEl) {
+        shopsSubEl.innerHTML = `Erkannte Shops: <strong id="kpi-shops-detected">${escapeHtml(data.shops_detected)}</strong> · Gecrawlt: ${data.entities_crawled} · Profiliert: ${data.entities_profiled}`;
+      }
 
       document.getElementById("nav-leads-badge").textContent = data.qualified_leads_total;
       const t = data.leads_by_tier || {};
       document.getElementById("kpi-tiers-sub").innerHTML =
         `Qualifiziert (A/B): <strong>${escapeHtml(data.qualified_leads_total)}</strong> · A: ${t.A ?? 0} · B: ${t.B ?? 0} · C: ${t.C ?? 0} · D: ${t.D ?? 0} · Disq.: ${t.disqualified ?? 0}`;
 
-      document.getElementById("kpi-total-cost").textContent =
-        `$${Number(data.discovery_total_cost_usd || 0).toFixed(4)}`;
       const cpql = data.cost_per_qualified_lead !== null
         ? `$${Number(data.cost_per_qualified_lead).toFixed(4)}`
         : "–";
-      document.getElementById("kpi-cpql-sub").textContent =
-        `Läufe: ${data.discovery_runs_total} · CPQL: ${cpql}`;
+      const cpqlSubEl = document.getElementById("kpi-cpql-sub");
+      if (cpqlSubEl) {
+        cpqlSubEl.innerHTML = `Kosten: <strong id="kpi-total-cost">$${Number(data.discovery_total_cost_usd || 0).toFixed(4)}</strong> · Läufe: ${data.discovery_runs_total} · CPQL: ${cpql}`;
+      }
 
       const platformsEl = document.getElementById("top-platforms");
       if (!data.top_platforms || data.top_platforms.length === 0) {
@@ -2503,8 +2643,17 @@
             const statusBadge = item.is_connected
               ? `<span class="badge tier-A">Verbunden</span>`
               : `<span class="badge tier-D">Nicht verbunden</span>`;
+            const loginInfo = item.login
+              ? `<div class="muted">Login: <code>${escapeHtml(item.login)}</code></div>`
+              : "";
             const tokenInfo = item.masked_token
-              ? `<div class="muted">Gespeichertes Token: <code>${escapeHtml(item.masked_token)}</code></div>`
+              ? `<div class="muted">Gespeichertes Token/Passwort: <code>${escapeHtml(item.masked_token)}</code></div>`
+              : "";
+            const loginInputHtml = item.requires_login
+              ? `<div>
+                  <label style="display:block;font-size:0.75rem;font-weight:600;color:var(--text-muted);margin-bottom:3px;">${escapeHtml(item.login_label || "Login")}</label>
+                  <input type="text" class="int-login-input full-width" data-provider="${escapeHtml(item.provider)}" value="${escapeHtml(item.login || "")}" placeholder="${escapeHtml(item.login_placeholder || "")}" style="padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;" />
+                </div>`
               : "";
             const disconnectBtn = item.is_connected
               ? `<button type="button" class="btn btn-danger btn-sm btn-int-disconnect" data-provider="${escapeHtml(item.provider)}">Trennen</button>`
@@ -2516,7 +2665,9 @@
                   ${statusBadge}
                 </div>
                 <div class="muted">${escapeHtml(item.description)}</div>
+                ${loginInfo}
                 ${tokenInfo}
+                ${loginInputHtml}
                 <div>
                   <label style="display:block;font-size:0.75rem;font-weight:600;color:var(--text-muted);margin-bottom:3px;">${escapeHtml(item.credential_label)}</label>
                   <input type="password" class="int-token-input full-width" data-provider="${escapeHtml(item.provider)}" placeholder="${escapeHtml(item.credential_placeholder)}" style="padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;" />
@@ -2560,20 +2711,27 @@
       if (connectBtn) {
         const provider = connectBtn.dataset.provider;
         const input = document.querySelector(`.int-token-input[data-provider="${provider}"]`);
+        const loginInput = document.querySelector(`.int-login-input[data-provider="${provider}"]`);
         const token = input ? input.value.trim() : "";
+        const login = loginInput ? loginInput.value.trim() : null;
         if (!token) {
-          showToast("Bitte zuerst ein Token / eine Webhook-URL eingeben.", "error");
+          showToast("Bitte zuerst ein Token / Passwort eingeben.", "error");
+          return;
+        }
+        if (loginInput && !login) {
+          showToast("Bitte auch den Login (E-Mail) eingeben.", "error");
           return;
         }
         try {
           await fetchJson(`/api/v1/integrations/${provider}`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ access_token: token }),
+            body: JSON.stringify({ login, access_token: token }),
           });
           showToast(`${provider} erfolgreich verbunden.`);
           await loadProfileAndIntegrations();
           await loadActiveCrmOptions();
+          await loadPipelineWorkflowStatus();
         } catch (err) {
           showToast(`Verbindung fehlgeschlagen: ${err.message}`, "error");
         }
@@ -2892,18 +3050,41 @@
       loadLeads();
     });
 
-    document.getElementById("btn-batch-enrich").addEventListener("click", async () => {
+    document.getElementById("category-search").addEventListener("input", renderChips);
+
+    document.getElementById("step1-dfs-badge").addEventListener("click", () => switchTab("profile"));
+
+    document.getElementById("btn-step3-to-leads").addEventListener("click", () => switchTab("leads"));
+
+    document.getElementById("btn-step3-rescore").addEventListener("click", async () => {
+      const btn = document.getElementById("btn-step3-rescore");
+      btn.disabled = true;
       try {
-        const res = await fetchJson("/api/v1/pipeline/batch/enqueue-unanalyzed?limit=50&max_subpages=3", {
+        const res = await fetchJson("/api/v1/scoring/rescore-all", { method: "POST" });
+        showToast(`Schritt 3 fertig: ${res.rescored_count} Shops neu bewertet.`);
+        await loadPipelineWorkflowStatus();
+        await refreshAll();
+      } catch (err) {
+        showToast(`Bewertung fehlgeschlagen: ${err.message}`, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("btn-batch-enrich").addEventListener("click", async () => {
+      const limit = Number(document.getElementById("step2-batch-limit").value || 50);
+      try {
+        const res = await fetchJson(`/api/v1/pipeline/batch/enqueue-unanalyzed?limit=${limit}&max_subpages=3`, {
           method: "POST",
         });
         showToast(
-          `Batch Enrich gestartet: ${res.enqueued_count} neue Jobs eingereiht (${res.already_queued_count} bereits in Queue).`
+          `Schritt 2 gestartet: ${res.enqueued_count} neue Shops zur Analyse eingereiht (${res.already_queued_count} bereits in Queue).`
         );
         await loadQueueStatus();
+        await loadPipelineWorkflowStatus();
         await refreshAll();
       } catch (err) {
-        showToast(`Batch Enrich fehlgeschlagen: ${err.message}`, "error");
+        showToast(`Analyse-Start fehlgeschlagen: ${err.message}`, "error");
       }
     });
 
