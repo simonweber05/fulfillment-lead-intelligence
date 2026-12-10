@@ -225,3 +225,6 @@ def test_dashboard_serves_html_ui() -> None:
         assert "active-filter-chips" in resp.text
         assert 'id="tab-btn-profile"' not in resp.text
         assert 'id="btn-header-profile"' in resp.text
+        assert "bulk-action-bar" in resp.text
+        assert "btn-bulk-crm" in resp.text
+        assert "btn-bulk-exclude" in resp.text

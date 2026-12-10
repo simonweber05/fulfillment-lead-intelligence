@@ -1249,6 +1249,54 @@
       box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08);
     }
 
+    .lead-card.selected {
+      border-color: var(--primary);
+      background: #f8fbff;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+    }
+
+    .lead-select-cb {
+      width: 17px;
+      height: 17px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .bulk-action-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.84rem;
+    }
+
+    .bulk-action-bar.has-selection {
+      background: var(--primary-soft);
+      border-color: #93c5fd;
+      position: sticky;
+      top: 10px;
+      z-index: 20;
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.14);
+    }
+
+    .bulk-actions-btns {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .bulk-action-bar.has-selection .bulk-actions-btns {
+      display: flex;
+    }
+
     .lead-card-top {
       display: flex;
       justify-content: space-between;
@@ -1773,6 +1821,24 @@
               <button type="button" id="btn-clear-search" class="search-clear-btn" aria-label="Suche leeren" title="Suche leeren">&times;</button>
             </div>
             <div id="active-filter-chips" class="active-filter-chips" aria-label="Aktive Filter"></div>
+          </div>
+
+          <div id="bulk-action-bar" class="bulk-action-bar" aria-label="Mehrfachauswahl">
+            <label class="checkbox-inline" style="padding:0;font-weight:600;">
+              <input type="checkbox" id="bulk-select-all" class="lead-select-cb" style="margin-top:0;" />
+              <span id="bulk-selection-label">Alle auf dieser Seite auswählen</span>
+            </label>
+            <div class="bulk-actions-btns">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-bulk-crm">
+                Ausgewählte → CRM
+              </button>
+              <button type="button" class="btn btn-danger btn-sm" id="btn-bulk-exclude">
+                Ausgewählte sperren
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-clear">
+                Auswahl aufheben
+              </button>
+            </div>
           </div>
 
           <div id="leads-cards" class="lead-cards-list">
@@ -2629,6 +2695,32 @@
 
     let leadsPage = 1;
     let leadsTotalCount = 0;
+    let currentPageLeads = [];
+    const selectedLeadIds = new Set();
+
+    function updateBulkActionBar() {
+      const bar = document.getElementById("bulk-action-bar");
+      const label = document.getElementById("bulk-selection-label");
+      const selectAllCb = document.getElementById("bulk-select-all");
+      const crmBtn = document.getElementById("btn-bulk-crm");
+      if (!bar || !label || !selectAllCb) return;
+
+      const count = selectedLeadIds.size;
+      bar.classList.toggle("has-selection", count > 0);
+      if (count > 0) {
+        label.textContent = `${count} ${count === 1 ? "Lead" : "Leads"} ausgewählt`;
+      } else {
+        label.textContent = "Alle auf dieser Seite auswählen";
+      }
+      if (crmBtn) {
+        crmBtn.textContent = `Ausgewählte (${count}) → ${getSelectedCrmLabel()}`;
+      }
+      const pageIds = currentPageLeads.map((l) => l.web_entity_public_id);
+      const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedLeadIds.has(id));
+      const someOnPageSelected = pageIds.some((id) => selectedLeadIds.has(id));
+      selectAllCb.checked = allOnPageSelected;
+      selectAllCb.indeterminate = someOnPageSelected && !allOnPageSelected;
+    }
 
     async function loadLeads(resetPage = false) {
       if (resetPage) leadsPage = 1;
@@ -2663,6 +2755,7 @@
 
       const data = await fetchJson(`/api/v1/scoring/leads?${params.toString()}`);
       leadsTotalCount = data.total || 0;
+      currentPageLeads = data.items || [];
       document.getElementById("leads-count").textContent = leadsTotalCount.toLocaleString("de-DE");
       const listEl = document.getElementById("leads-cards");
 
@@ -2692,6 +2785,7 @@
 
       if (!data.items || data.items.length === 0) {
         listEl.innerHTML = '<div class="panel muted">Keine passenden Leads für diese Filter gefunden. Passe links die Filter an oder starte unter „Shop-Suche“ eine neue Suche.</div>';
+        updateBulkActionBar();
         return;
       }
 
@@ -2723,20 +2817,30 @@
               ? `<div class="lead-price-tag">${escapeHtml(formatEur(lead.estimated_monthly_revenue_eur))} / Mon.</div>`
               : `<div class="muted">Umsatz: Volumen unbekannt</div>`;
 
+          const isSelected = selectedLeadIds.has(lead.web_entity_public_id);
           return `
-            <article class="lead-card">
+            <article class="lead-card${isSelected ? " selected" : ""}" data-entity-id="${escapeHtml(lead.web_entity_public_id)}">
               <div class="lead-card-top">
-                <div>
-                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <span class="badge tier-${escapeHtml(lead.tier)}">Tier ${escapeHtml(lead.tier)}</span>${promotedBadge}
-                    <a class="lead-shop-link" href="${escapeHtml(shopUrl)}" target="_blank" rel="noopener noreferrer">
-                      ${escapeHtml(lead.legal_name || lead.registrable_domain)} ↗
-                    </a>
-                  </div>
-                  <div class="muted" style="margin-top:2px;">
-                    <a href="${escapeHtml(shopUrl)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none;">
-                      ${escapeHtml(lead.registrable_domain)}
-                    </a>
+                <div style="display:flex;align-items:flex-start;gap:10px;">
+                  <input
+                    type="checkbox"
+                    class="lead-select-cb"
+                    data-select-entity="${escapeHtml(lead.web_entity_public_id)}"
+                    aria-label="${escapeHtml(lead.registrable_domain)} auswählen"
+                    ${isSelected ? "checked" : ""}
+                  />
+                  <div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <span class="badge tier-${escapeHtml(lead.tier)}">Tier ${escapeHtml(lead.tier)}</span>${promotedBadge}
+                      <a class="lead-shop-link" href="${escapeHtml(shopUrl)}" target="_blank" rel="noopener noreferrer">
+                        ${escapeHtml(lead.legal_name || lead.registrable_domain)} ↗
+                      </a>
+                    </div>
+                    <div class="muted" style="margin-top:2px;">
+                      <a href="${escapeHtml(shopUrl)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none;">
+                        ${escapeHtml(lead.registrable_domain)}
+                      </a>
+                    </div>
                   </div>
                 </div>
                 <div class="lead-score-box">
@@ -2783,6 +2887,7 @@
           `;
         })
         .join("");
+      updateBulkActionBar();
     }
 
     async function loadQueriesHistory() {
@@ -3756,6 +3861,107 @@
       } catch (err) {
         showToast(`Analyse-Start fehlgeschlagen: ${err.message}`, "error");
       }
+    });
+
+    document.getElementById("bulk-select-all").addEventListener("change", (e) => {
+      const checked = e.target.checked;
+      currentPageLeads.forEach((lead) => {
+        if (checked) selectedLeadIds.add(lead.web_entity_public_id);
+        else selectedLeadIds.delete(lead.web_entity_public_id);
+      });
+      document.querySelectorAll(".lead-select-cb[data-select-entity]").forEach((cb) => {
+        cb.checked = checked;
+        const card = cb.closest(".lead-card, tr");
+        if (card) card.classList.toggle("selected", checked);
+      });
+      updateBulkActionBar();
+    });
+
+    document.getElementById("btn-bulk-clear").addEventListener("click", () => {
+      selectedLeadIds.clear();
+      document.querySelectorAll(".lead-select-cb[data-select-entity]").forEach((cb) => {
+        cb.checked = false;
+        const card = cb.closest(".lead-card, tr");
+        if (card) card.classList.remove("selected");
+      });
+      updateBulkActionBar();
+    });
+
+    document.getElementById("btn-bulk-crm").addEventListener("click", async () => {
+      const ids = Array.from(selectedLeadIds);
+      if (ids.length === 0) return;
+      const provider = getSelectedCrmProvider() || "hubspot";
+      const btn = document.getElementById("btn-bulk-crm");
+      btn.disabled = true;
+      let ok = 0;
+      let fail = 0;
+      for (const entityId of ids) {
+        try {
+          const res = await fetchJson(`/api/v1/crm/entities/${entityId}/sync?provider=${encodeURIComponent(provider)}`, {
+            method: "POST",
+          });
+          if (res.sync_status === "synced") ok += 1;
+          else fail += 1;
+        } catch (_err) {
+          fail += 1;
+        }
+      }
+      btn.disabled = false;
+      showToast(
+        `Auswahl-Export (${provider}): ${ok} erfolgreich synchronisiert, ${fail} fehlgeschlagen.`,
+        fail > 0 && ok === 0 ? "error" : "success"
+      );
+      selectedLeadIds.clear();
+      updateBulkActionBar();
+      await loadLeads(false);
+    });
+
+    document.getElementById("btn-bulk-exclude").addEventListener("click", async () => {
+      const leadsById = new Map(currentPageLeads.map((l) => [l.web_entity_public_id, l]));
+      const targets = Array.from(selectedLeadIds)
+        .map((id) => leadsById.get(id))
+        .filter(Boolean);
+      if (targets.length === 0) return;
+      const btn = document.getElementById("btn-bulk-exclude");
+      btn.disabled = true;
+      let ok = 0;
+      let fail = 0;
+      for (const lead of targets) {
+        try {
+          await fetchJson(`/api/v1/domains/${lead.domain_public_id}/exclusions`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              scope: "all",
+              reason_code: "manual_dashboard_exclusion",
+              reason_text: "Manuell per Mehrfachauswahl gesperrt",
+              created_by: "dashboard_user",
+            }),
+          });
+          await fetchJson(`/api/v1/scoring/entities/${lead.web_entity_public_id}/score`, { method: "POST" });
+          ok += 1;
+        } catch (_err) {
+          fail += 1;
+        }
+      }
+      btn.disabled = false;
+      selectedLeadIds.clear();
+      showToast(
+        `${ok} Domains gesperrt${fail > 0 ? `, ${fail} fehlgeschlagen` : ""}.`,
+        fail > 0 && ok === 0 ? "error" : "success"
+      );
+      await refreshAll();
+    });
+
+    document.getElementById("leads-cards").addEventListener("change", (event) => {
+      const cb = event.target.closest(".lead-select-cb[data-select-entity]");
+      if (!cb) return;
+      const entityId = cb.dataset.selectEntity;
+      if (cb.checked) selectedLeadIds.add(entityId);
+      else selectedLeadIds.delete(entityId);
+      const container = cb.closest(".lead-card, tr");
+      if (container) container.classList.toggle("selected", cb.checked);
+      updateBulkActionBar();
     });
 
     document.getElementById("leads-cards").addEventListener("click", (event) => {
