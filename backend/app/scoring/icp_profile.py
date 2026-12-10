@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Literal
 import uuid
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -7,20 +8,22 @@ from sqlalchemy.orm import Session
 
 from app.db.models.intelligence_models import IcpProfile
 
+MonthlyOrderBracket = Literal["under_500", "500_1500", "1500_4000", "4000_plus"]
+
 DEFAULT_ICP_PROFILE_KEY = "weber_simon_smb_v1"
 DEFAULT_ICP_DISPLAY_NAME = "Weber-Simon Fulfillment SMB v1"
 DEFAULT_ICP_DESCRIPTION = (
-    "Zielkundenprofil für kleine und mittlere E-Commerce-Shops "
-    "(10–100 Pakete/Tag, Region Speyer / Rhein-Neckar, idealerweise Eigenabwicklung)."
+    "Zielkundenprofil fokussiert auf monatliche Bestellungen (wählbare Korridore) "
+    "und 20–500 unterschiedliche SKUs in der Region Speyer / Rhein-Neckar."
 )
 
 
 class FitWeightsConfig(BaseModel):
-    outsourcing_potential: float = Field(default=30.0, ge=0.0, le=100.0)
-    shipping_volume: float = Field(default=25.0, ge=0.0, le=100.0)
-    product_storage_fit: float = Field(default=15.0, ge=0.0, le=100.0)
-    geographic_fit: float = Field(default=15.0, ge=0.0, le=100.0)
-    growth_potential: float = Field(default=10.0, ge=0.0, le=100.0)
+    outsourcing_potential: float = Field(default=20.0, ge=0.0, le=100.0)
+    shipping_volume: float = Field(default=35.0, ge=0.0, le=100.0)
+    product_storage_fit: float = Field(default=25.0, ge=0.0, le=100.0)
+    geographic_fit: float = Field(default=10.0, ge=0.0, le=100.0)
+    growth_potential: float = Field(default=5.0, ge=0.0, le=100.0)
     decision_maker_reachability: float = Field(default=5.0, ge=0.0, le=100.0)
 
     @model_validator(mode="after")
@@ -92,6 +95,11 @@ class IcpProfileConfig(BaseModel):
     target_sku_buckets: list[str] = Field(
         default_factory=lambda: ["small_26_250", "medium_251_2500"]
     )
+    min_sku_count: int = Field(default=20, ge=1)
+    max_sku_count: int = Field(default=500, ge=1)
+    target_monthly_order_brackets: list[MonthlyOrderBracket] = Field(
+        default_factory=lambda: ["500_1500", "1500_4000"]
+    )
     target_parcel_volume_ranges: list[str] = Field(
         default_factory=lambda: ["10-25", "25-50", "50-100"]
     )
@@ -112,6 +120,8 @@ class IcpProfileConfig(BaseModel):
     def validate_parcel_bounds(self) -> "IcpProfileConfig":
         if self.max_daily_parcels < self.min_daily_parcels:
             raise ValueError("max_daily_parcels muss >= min_daily_parcels sein.")
+        if self.max_sku_count < self.min_sku_count:
+            raise ValueError("max_sku_count muss >= min_sku_count sein.")
         return self
 
 

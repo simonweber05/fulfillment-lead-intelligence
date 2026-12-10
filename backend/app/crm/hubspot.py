@@ -57,8 +57,23 @@ class HubSpotCrmAdapter(CrmConnector):
         description_parts = [
             f"ICP Tier: {payload.tier} ({payload.total_score:.2f}/100)",
             f"Plattform: {payload.detected_platform or 'unbekannt'}",
+            f"Fulfillment: {payload.fulfillment_status} ({payload.lead_type})",
             f"Eigenversand-Hinweis: {'ja' if payload.self_fulfillment_hint else 'nein'}",
         ]
+        if payload.fit_score is not None and payload.intent_score is not None and payload.confidence_score is not None:
+            description_parts.append(
+                f"Scores: Fit {payload.fit_score:.0f} / Intent {payload.intent_score:.0f} / Confidence {payload.confidence_score:.0f}"
+            )
+        if payload.estimated_monthly_orders is not None:
+            description_parts.append(f"Bestellungen/Monat: ~{payload.estimated_monthly_orders}")
+        elif payload.monthly_order_range != "unknown":
+            description_parts.append(f"Bestellungen/Monat: {payload.monthly_order_range}")
+        if payload.estimated_sku_count is not None:
+            description_parts.append(f"Unterschiedliche SKUs: ~{payload.estimated_sku_count}")
+        if payload.estimated_monthly_revenue_eur is not None:
+            description_parts.append(
+                f"Gesch. Monatsumsatz: {payload.estimated_monthly_revenue_eur:.2f} EUR"
+            )
         if payload.shipping_carriers:
             description_parts.append(f"Carrier: {', '.join(payload.shipping_carriers)}")
         if payload.decision_maker_name:

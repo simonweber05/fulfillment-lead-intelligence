@@ -94,16 +94,14 @@ def test_pricing_config_and_manual_qualification_overrides_recalculate_scores() 
         assert before_score["estimated_monthly_revenue_eur"] is None
         assert Decimal(before_score["fit_score"]) < Decimal("50.00")
 
-        # 3. Manuelle Korrektur (30 Pakete/Tag + Eigenversand + Status + Notizen) -> Auto-Rescore
+        # 3. Manuelle Korrektur (1200 Bestellungen/Monat + 180 SKUs + Eigenversand) -> Auto-Rescore
         qual_resp = client.patch(
             f"/api/v1/scoring/entities/{entity_id}/qualification",
             json={
-                "sales_status": "interested",
-                "next_action": "Angebot für Pick & Pack senden",
-                "internal_notes": "Telefonat mit Frau Klein: aktuell ca. 30 Pakete täglich aus eigenem Lager.",
                 "overrides": {
                     "fulfillment_status": "self_fulfilled",
-                    "daily_parcel_volume": 30,
+                    "estimated_monthly_orders": 1200,
+                    "estimated_sku_count": 180,
                     "warehouse_type": "own_warehouse",
                 },
                 "rescore": True,
@@ -111,27 +109,28 @@ def test_pricing_config_and_manual_qualification_overrides_recalculate_scores() 
         )
         assert qual_resp.status_code == 200
         qual_data = qual_resp.json()
-        assert qual_data["sales_status"] == "interested"
-        assert qual_data["next_action"] == "Angebot für Pick & Pack senden"
         assert qual_data["score"] is not None
-        assert Decimal(qual_data["score"]["estimated_monthly_revenue_eur"]) == Decimal("1680.00")
-        assert qual_data["score"]["estimated_monthly_parcels"] == 660
+        # 1200 * 2.50 + 30.00 = 3030.00 EUR
+        assert Decimal(qual_data["score"]["estimated_monthly_revenue_eur"]) == Decimal("3030.00")
+        assert qual_data["score"]["estimated_monthly_parcels"] == 1200
         assert Decimal(qual_data["score"]["fit_score"]) > Decimal(before_score["fit_score"])
         assert Decimal(qual_data["score"]["confidence_score"]) > Decimal(
             before_score["confidence_score"]
         )
 
-        # 4. Filterung nach sales_status prüfen
-        filtered = client.get("/api/v1/scoring/leads?sales_status=interested").json()
-        assert filtered["total"] == 1
-        assert filtered["items"][0]["sales_status"] == "interested"
-        assert Decimal(filtered["items"][0]["estimated_monthly_revenue_eur"]) == Decimal("1680.00")
+        # 4. Lead-Listing liefert Monatsbestellungen & SKUs zurück
+        listed = client.get("/api/v1/scoring/leads").json()
+        assert listed["total"] == 1
+        assert listed["items"][0]["estimated_monthly_orders"] == 1200
+        assert listed["items"][0]["monthly_order_range"] == "500_1500"
+        assert listed["items"][0]["estimated_sku_count"] == 180
+        assert Decimal(listed["items"][0]["estimated_monthly_revenue_eur"]) == Decimal("3030.00")
 
         # 5. Re-Extraktion darf manuelle Korrekturen nicht überschreiben
         re_ext = client.post(f"/api/v1/extraction/entities/{entity_id}/extract")
         assert re_ext.status_code == 200
         profile = re_ext.json()
         assert profile["fulfillment_status"] == "self_fulfilled"
-        assert profile["daily_parcel_volume"] == 30
-        assert profile["parcel_volume_range"] == "25-50"
-        assert profile["sales_status"] == "interested"
+        assert profile["estimated_monthly_orders"] == 1200
+        assert profile["monthly_order_range"] == "500_1500"
+        assert profile["estimated_sku_count"] == 180

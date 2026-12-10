@@ -20,6 +20,13 @@ RANGE_MIDPOINTS: dict[str, int] = {
     "100+": 120,
 }
 
+MONTHLY_ORDER_RANGE_MIDPOINTS: dict[str, int] = {
+    "under_500": 250,
+    "500_1500": 1000,
+    "1500_4000": 2500,
+    "4000_plus": 5000,
+}
+
 
 class PricingConfigRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -61,8 +68,10 @@ class RevenueEstimate:
 
 def calculate_revenue_potential(
     *,
-    daily_parcel_volume: int | None,
-    parcel_volume_range: str,
+    daily_parcel_volume: int | None = None,
+    parcel_volume_range: str = "unknown",
+    estimated_monthly_orders: int | None = None,
+    monthly_order_range: str = "unknown",
     working_days_per_month: int = 22,
     pick_pack_fee_eur: Decimal = Decimal("2.50"),
     monthly_storage_fee_eur: Decimal = Decimal("30.00"),
@@ -72,30 +81,41 @@ def calculate_revenue_potential(
     """
     Berechnet das geschätzte monatliche Serviceumsatz-Potenzial (ohne Porto/Zusatzleistungen)
     sowie einen normierten Revenue-Potential-Score (0–100).
+    Priorisiert monatliche Bestellungen, fällt bei Bedarf auf Tagespakete zurück.
     Fehlen belastbare Volumendaten, wird kein Umsatz erfunden (None / 0.00).
     """
+    monthly_parcels: int | None = None
     effective_daily: int | None = None
     volume_source: str = "unknown"
 
-    if daily_parcel_volume is not None and daily_parcel_volume > 0:
+    if estimated_monthly_orders is not None and estimated_monthly_orders > 0:
+        monthly_parcels = int(estimated_monthly_orders)
+        effective_daily = max(1, round(monthly_parcels / max(1, working_days_per_month)))
+        volume_source = "estimated_monthly_orders"
+    elif daily_parcel_volume is not None and daily_parcel_volume > 0:
         effective_daily = int(daily_parcel_volume)
+        monthly_parcels = effective_daily * working_days_per_month
         volume_source = "daily_parcel_volume"
+    elif monthly_order_range in MONTHLY_ORDER_RANGE_MIDPOINTS:
+        monthly_parcels = MONTHLY_ORDER_RANGE_MIDPOINTS[monthly_order_range]
+        effective_daily = max(1, round(monthly_parcels / max(1, working_days_per_month)))
+        volume_source = f"monthly_range_midpoint:{monthly_order_range}"
     elif parcel_volume_range in RANGE_MIDPOINTS:
         effective_daily = RANGE_MIDPOINTS[parcel_volume_range]
+        monthly_parcels = effective_daily * working_days_per_month
         volume_source = f"range_midpoint:{parcel_volume_range}"
 
-    if effective_daily is None:
+    if monthly_parcels is None:
         return RevenueEstimate(
             estimated_monthly_parcels=None,
             estimated_monthly_revenue_eur=None,
             revenue_potential_score=Decimal("0.00"),
             breakdown={
                 "status": "insufficient_volume_data",
-                "note": "Kein Versandvolumen bekannt – Umsatzpotenzial erst nach Qualifizierung berechenbar.",
+                "note": "Keine Monatsbestellungen bekannt – Umsatzpotenzial erst nach Qualifizierung berechenbar.",
             },
         )
 
-    monthly_parcels = effective_daily * working_days_per_month
     pick_pack_total = (Decimal(monthly_parcels) * pick_pack_fee_eur).quantize(
         Decimal("0.01"), rounding=ROUND_HALF_UP
     )

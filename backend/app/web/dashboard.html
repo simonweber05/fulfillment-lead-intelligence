@@ -828,8 +828,14 @@
             </div>
           </div>
           <div class="controls-row">
+            <button type="button" class="btn btn-secondary" id="btn-toggle-icp">
+              Zielkorridor (Bestellungen &amp; SKUs)
+            </button>
             <button type="button" class="btn btn-secondary" id="btn-toggle-pricing">
               Preismodell (€)
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-sync-hubspot-batch">
+              Qualifizierte → HubSpot
             </button>
             <button type="button" class="btn btn-secondary" id="btn-go-discovery">
               + Neue Shop-Suche starten
@@ -840,6 +846,35 @@
             <a id="btn-export-csv" class="btn btn-primary" href="/api/v1/scoring/leads/export">
               qualified_leads.csv
             </a>
+          </div>
+        </div>
+
+        <div id="icp-panel" class="pricing-panel">
+          <div class="panel-header" style="margin-bottom: 8px;">
+            <strong>ICP-Zielkorridor: Monatliche Bestellungen &amp; SKUs (weber_simon_smb_v1)</strong>
+            <span class="muted">Gewichtung: Bestellungen 35 % · SKUs &amp; Plattform 25 % · Fulfillment 20 % · Region 10 % · Wachstum 5 % · Kontakt 5 %</span>
+          </div>
+          <div class="controls-row" style="gap: 14px; align-items: flex-end;">
+            <div>
+              <label style="display:block;font-size:0.75rem;font-weight:600;color:var(--text-muted);margin-bottom:4px;">Wunsch-Bestellungen / Monat (Mehrfachauswahl)</label>
+              <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                <label class="checkbox-inline"><input type="checkbox" class="icp-order-bracket" value="under_500" /> unter 500</label>
+                <label class="checkbox-inline"><input type="checkbox" class="icp-order-bracket" value="500_1500" checked /> 500 – 1.500</label>
+                <label class="checkbox-inline"><input type="checkbox" class="icp-order-bracket" value="1500_4000" checked /> 1.500 – 4.000</label>
+                <label class="checkbox-inline"><input type="checkbox" class="icp-order-bracket" value="4000_plus" /> 4.000+</label>
+              </div>
+            </div>
+            <div class="field">
+              <label for="icp-min-sku">Min. SKUs</label>
+              <input type="number" id="icp-min-sku" min="1" max="10000" value="20" style="width:95px;" />
+            </div>
+            <div class="field">
+              <label for="icp-max-sku">Max. SKUs</label>
+              <input type="number" id="icp-max-sku" min="1" max="100000" value="500" style="width:105px;" />
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-save-icp">
+              Zielkorridor speichern
+            </button>
           </div>
         </div>
 
@@ -897,20 +932,6 @@
             </select>
           </div>
           <div class="field">
-            <label for="filter-sales-status">Vertriebsstatus</label>
-            <select id="filter-sales-status">
-              <option value="">Alle Status</option>
-              <option value="new">Neu</option>
-              <option value="review">Zu prüfen</option>
-              <option value="contacted">Kontaktiert</option>
-              <option value="interested">Interessiert</option>
-              <option value="qualified">Qualifiziert</option>
-              <option value="disqualified">Ausgeschlossen</option>
-              <option value="won">Gewonnen</option>
-              <option value="lost">Verloren</option>
-            </select>
-          </div>
-          <div class="field">
             <label for="filter-platform">Plattform</label>
             <input type="text" id="filter-platform" placeholder="z. B. shopify" />
           </div>
@@ -935,13 +956,13 @@
           <table>
             <thead>
               <tr>
-                <th>Tier &amp; Status</th>
+                <th>Tier</th>
                 <th>Fit / Intent / Conf.</th>
                 <th>Domain &amp; Unternehmen</th>
+                <th>Bestellungen/Mon. &amp; SKUs</th>
                 <th>Plattform &amp; Typ</th>
                 <th>Standort</th>
                 <th>Umsatzpotenzial</th>
-                <th>Kontakt</th>
                 <th>Aktionen</th>
               </tr>
             </thead>
@@ -1128,11 +1149,11 @@
 
   <script>
     const DIMENSION_META = {
-      outsourcing_potential: { label: "Outsourcing-Potenzial", max: 30 },
-      shipping_volume: { label: "Versandvolumen", max: 25 },
-      product_storage_fit: { label: "Produkt- & Lagerfähigkeit", max: 15 },
-      geographic_fit: { label: "Geografische Eignung", max: 15 },
-      growth_potential: { label: "Wachstumspotenzial", max: 10 },
+      shipping_volume: { label: "Monatliche Bestellungen", max: 35 },
+      product_storage_fit: { label: "SKU-Anzahl & Plattform", max: 25 },
+      outsourcing_potential: { label: "Fulfillment / Outsourcing", max: 20 },
+      geographic_fit: { label: "Geografische Eignung", max: 10 },
+      growth_potential: { label: "Wachstumspotenzial", max: 5 },
       decision_maker_reachability: { label: "Entscheider-Erreichbarkeit", max: 5 },
       shop_fit: { label: "Shop-Fit (v1)", max: 25 },
       platform_fit: { label: "Plattform-Fit (v1)", max: 20 },
@@ -1141,15 +1162,12 @@
       reachability_data_quality: { label: "Erreichbarkeit (v1)", max: 10 },
     };
 
-    const SALES_STATUS_LABELS = {
-      new: "Neu",
-      review: "Zu prüfen",
-      contacted: "Kontaktiert",
-      interested: "Interessiert",
-      qualified: "Qualifiziert",
-      disqualified: "Ausgeschlossen",
-      won: "Gewonnen",
-      lost: "Verloren",
+    const ORDER_RANGE_LABELS = {
+      under_500: "unter 500/Mon.",
+      "500_1500": "500–1.500/Mon.",
+      "1500_4000": "1.500–4.000/Mon.",
+      "4000_plus": "4.000+/Mon.",
+      unknown: "unbekannt",
     };
 
     const LEAD_TYPE_LABELS = {
@@ -1164,6 +1182,8 @@
       estimated: "Geschätzt",
       unknown: "Unbekannt",
     };
+
+    let activeIcpProfileCache = null;
 
     function formatEur(val) {
       if (val === null || val === undefined || val === "") return "–";
@@ -1423,14 +1443,12 @@
       const params = new URLSearchParams();
       const tier = document.getElementById("filter-tier").value;
       const leadType = document.getElementById("filter-lead-type").value;
-      const salesStatus = document.getElementById("filter-sales-status").value;
       const platform = document.getElementById("filter-platform").value.trim();
       const qualifiedOnly = document.getElementById("filter-qualified").checked;
       const promotedOnly = document.getElementById("filter-promoted").checked;
 
       if (tier) params.set("tier", tier);
       if (leadType) params.set("lead_type", leadType);
-      if (salesStatus) params.set("sales_status", salesStatus);
       if (platform) params.set("platform", platform);
       if (qualifiedOnly) params.set("qualified_only", "true");
       if (promotedOnly) params.set("promoted_to_tier_a_only", "true");
@@ -1448,7 +1466,6 @@
       tbody.innerHTML = data.items
         .map((lead) => {
           const loc = [lead.postal_code, lead.city].filter(Boolean).join(" ") || "–";
-          const email = (lead.contact_emails && lead.contact_emails[0]) || "–";
           let deltaHtml = "";
           if (lead.score_delta !== null && lead.score_delta !== undefined) {
             const d = Number(lead.score_delta);
@@ -1458,20 +1475,22 @@
           const promotedBadge = lead.promoted_to_tier_a
             ? ' <span class="badge tier-A">NEU A</span>'
             : "";
-          const statusLabel = SALES_STATUS_LABELS[lead.sales_status] || lead.sales_status || "Neu";
           const typeLabel = LEAD_TYPE_LABELS[lead.lead_type] || "Unbekannt";
+          const ordersLabel = lead.estimated_monthly_orders
+            ? `~${lead.estimated_monthly_orders}/Mon.`
+            : (ORDER_RANGE_LABELS[lead.monthly_order_range] || "unbekannt");
+          const skuLabel = lead.estimated_sku_count
+            ? `~${lead.estimated_sku_count} SKUs`
+            : "SKUs unbekannt";
           const revText =
             lead.estimated_monthly_revenue_eur !== null &&
             lead.estimated_monthly_revenue_eur !== undefined
-              ? `<strong>${escapeHtml(formatEur(lead.estimated_monthly_revenue_eur))}/Mon.</strong><div class="muted">${escapeHtml(lead.estimated_monthly_parcels || 0)} Pak./Mon.</div>`
+              ? `<strong>${escapeHtml(formatEur(lead.estimated_monthly_revenue_eur))}/Mon.</strong><div class="muted">${escapeHtml(lead.estimated_monthly_parcels || 0)} Best./Mon.</div>`
               : `<span class="muted">Volumen unbekannt</span>`;
 
           return `
             <tr>
-              <td>
-                <div><span class="badge tier-${escapeHtml(lead.tier)}">${escapeHtml(lead.tier)}</span>${promotedBadge}</div>
-                <div class="muted" style="margin-top:4px;">${escapeHtml(statusLabel)}</div>
-              </td>
+              <td><span class="badge tier-${escapeHtml(lead.tier)}">${escapeHtml(lead.tier)}</span>${promotedBadge}</td>
               <td>
                 <div><strong>${escapeHtml(Number(lead.total_score).toFixed(1))}</strong>${deltaHtml}</div>
                 <div class="muted">Fit ${Number(lead.fit_score || 0).toFixed(0)} · Int ${Number(lead.intent_score || 0).toFixed(0)} · Conf ${Number(lead.confidence_score || 0).toFixed(0)}</div>
@@ -1481,17 +1500,25 @@
                 <div class="muted">${escapeHtml(lead.legal_name || "Unbekannte Firma")}</div>
               </td>
               <td>
+                <div><strong>${escapeHtml(ordersLabel)}</strong></div>
+                <div class="muted">${escapeHtml(skuLabel)}</div>
+              </td>
+              <td>
                 <div>${escapeHtml(lead.detected_platform || "unbekannt")}</div>
                 <div class="muted">${escapeHtml(typeLabel)}</div>
               </td>
               <td>${escapeHtml(loc)}</td>
               <td>${revText}</td>
-              <td>${escapeHtml(email)}</td>
               <td class="actions-cell">
                 <button type="button" class="btn btn-secondary btn-sm btn-inspect"
                   data-entity-id="${escapeHtml(lead.web_entity_public_id)}"
                   data-domain="${escapeHtml(lead.registrable_domain)}">
                   Details
+                </button>
+                <button type="button" class="btn btn-primary btn-sm btn-hubspot"
+                  data-entity-id="${escapeHtml(lead.web_entity_public_id)}"
+                  data-domain="${escapeHtml(lead.registrable_domain)}">
+                  → HubSpot
                 </button>
                 <button type="button" class="btn btn-danger btn-exclude"
                   data-domain-id="${escapeHtml(lead.domain_public_id)}"
@@ -1631,13 +1658,6 @@
           )
           .join("");
 
-        const statusOptions = Object.entries(SALES_STATUS_LABELS)
-          .map(
-            ([val, lbl]) =>
-              `<option value="${val}" ${profile.sales_status === val ? "selected" : ""}>${escapeHtml(lbl)}</option>`
-          )
-          .join("");
-
         content.innerHTML = `
           ${disqHtml}
           <div>
@@ -1660,19 +1680,29 @@
           </div>
 
           <div>
-            <h3>Vertriebs-Qualifizierung &amp; Manuelle Korrektur</h3>
+            <h3>Daten-Korrektur (Bestellungen, SKUs &amp; Fulfillment)</h3>
             <form id="qual-form" class="qual-form">
               <div class="qual-grid">
                 <div>
-                  <label for="q-sales-status">Vertriebsstatus</label>
-                  <select id="q-sales-status">${statusOptions}</select>
+                  <label for="q-monthly-orders">Bestellungen / Monat (exakt, optional)</label>
+                  <input type="number" id="q-monthly-orders" min="0" max="1000000" value="${profile.estimated_monthly_orders !== null && profile.estimated_monthly_orders !== undefined ? escapeHtml(profile.estimated_monthly_orders) : ""}" placeholder="z. B. 1200" />
                 </div>
                 <div>
-                  <label for="q-next-action">Nächste Aktion</label>
-                  <input type="text" id="q-next-action" value="${escapeHtml(profile.next_action || "")}" placeholder="z. B. Versandvolumen telefonisch prüfen" />
+                  <label for="q-order-range">Bestell-Korridor / Monat</label>
+                  <select id="q-order-range">
+                    <option value="unknown" ${profile.monthly_order_range === "unknown" ? "selected" : ""}>Unbekannt</option>
+                    <option value="under_500" ${profile.monthly_order_range === "under_500" ? "selected" : ""}>unter 500 / Monat</option>
+                    <option value="500_1500" ${profile.monthly_order_range === "500_1500" ? "selected" : ""}>500 – 1.500 / Monat</option>
+                    <option value="1500_4000" ${profile.monthly_order_range === "1500_4000" ? "selected" : ""}>1.500 – 4.000 / Monat</option>
+                    <option value="4000_plus" ${profile.monthly_order_range === "4000_plus" ? "selected" : ""}>4.000+ / Monat</option>
+                  </select>
                 </div>
                 <div>
-                  <label for="q-fulfillment-status">Fulfillment-Status (Korrektur)</label>
+                  <label for="q-sku-count">Unterschiedliche SKUs (exakt, optional)</label>
+                  <input type="number" id="q-sku-count" min="0" max="100000" value="${profile.estimated_sku_count !== null && profile.estimated_sku_count !== undefined ? escapeHtml(profile.estimated_sku_count) : ""}" placeholder="z. B. 180" />
+                </div>
+                <div>
+                  <label for="q-fulfillment-status">Fulfillment-Status</label>
                   <select id="q-fulfillment-status">
                     <option value="unknown" ${profile.fulfillment_status === "unknown" ? "selected" : ""}>Unbekannt</option>
                     <option value="self_fulfilled" ${profile.fulfillment_status === "self_fulfilled" ? "selected" : ""}>Eigenabwicklung (self_fulfilled)</option>
@@ -1680,36 +1710,11 @@
                     <option value="3pl" ${profile.fulfillment_status === "3pl" ? "selected" : ""}>Externer 3PL-Partner (3pl)</option>
                   </select>
                 </div>
-                <div>
-                  <label for="q-daily-parcels">Pakete / Tag (exakt, optional)</label>
-                  <input type="number" id="q-daily-parcels" min="0" max="100000" value="${profile.daily_parcel_volume !== null && profile.daily_parcel_volume !== undefined ? escapeHtml(profile.daily_parcel_volume) : ""}" placeholder="z. B. 40" />
-                </div>
-                <div>
-                  <label for="q-volume-range">Volumen-Korridor</label>
-                  <select id="q-volume-range">
-                    <option value="unknown" ${profile.parcel_volume_range === "unknown" ? "selected" : ""}>Unbekannt</option>
-                    <option value="0-10" ${profile.parcel_volume_range === "0-10" ? "selected" : ""}>0–10 / Tag</option>
-                    <option value="10-25" ${profile.parcel_volume_range === "10-25" ? "selected" : ""}>10–25 / Tag</option>
-                    <option value="25-50" ${profile.parcel_volume_range === "25-50" ? "selected" : ""}>25–50 / Tag</option>
-                    <option value="50-100" ${profile.parcel_volume_range === "50-100" ? "selected" : ""}>50–100 / Tag</option>
-                    <option value="100+" ${profile.parcel_volume_range === "100+" ? "selected" : ""}>100+ / Tag</option>
-                  </select>
-                </div>
-                <div>
-                  <label for="q-warehouse-type">Lagertyp</label>
-                  <select id="q-warehouse-type">
-                    <option value="unknown" ${profile.warehouse_type === "unknown" ? "selected" : ""}>Unbekannt</option>
-                    <option value="home" ${profile.warehouse_type === "home" ? "selected" : ""}>Home / Atelier</option>
-                    <option value="own_warehouse" ${profile.warehouse_type === "own_warehouse" ? "selected" : ""}>Eigenes Lager</option>
-                    <option value="external" ${profile.warehouse_type === "external" ? "selected" : ""}>Externes Lager / 3PL</option>
-                  </select>
-                </div>
               </div>
-              <div>
-                <label for="q-notes">Interne Notizen</label>
-                <textarea id="q-notes" rows="3" placeholder="Gesprächsnotizen, Versandbesonderheiten, Retourenquote…">${escapeHtml(profile.internal_notes || "")}</textarea>
-              </div>
-              <div style="display:flex;justify-content:flex-end;">
+              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-secondary" id="btn-drawer-hubspot">
+                  An HubSpot senden
+                </button>
                 <button type="submit" class="btn btn-primary" id="btn-save-qual">
                   Speichern &amp; Neu bewerten
                 </button>
@@ -1725,9 +1730,9 @@
               <div><strong>USt-IdNr.:</strong> ${escapeHtml(profile.vat_id || "–")}</div>
               <div><strong>Register:</strong> ${escapeHtml([profile.registration_court, profile.registration_number].filter(Boolean).join(", ") || "–")}</div>
               <div><strong>Adresse:</strong> ${escapeHtml([profile.postal_code, profile.city, profile.country_code].filter(Boolean).join(" ") || "–")}</div>
-              <div><strong>SKU-Bucket:</strong> ${escapeHtml(profile.estimated_sku_bucket || "unknown")}</div>
+              <div><strong>Unterschiedliche SKUs:</strong> ${escapeHtml(profile.estimated_sku_count ? `~${profile.estimated_sku_count} SKUs` : (profile.estimated_sku_bucket || "unknown"))} ${evBadge(profile.sku_count_evidence_type)}</div>
+              <div><strong>Bestellungen / Monat:</strong> ${escapeHtml(profile.estimated_monthly_orders ? `~${profile.estimated_monthly_orders}/Mon.` : (ORDER_RANGE_LABELS[profile.monthly_order_range] || "unbekannt"))} ${evBadge(profile.monthly_order_evidence_type)}</div>
               <div><strong>Fulfillment-Status:</strong> ${escapeHtml(profile.fulfillment_status || "unknown")} ${evBadge(profile.fulfillment_status_evidence_type)}</div>
-              <div><strong>Versandvolumen:</strong> ${escapeHtml(profile.daily_parcel_volume ? `${profile.daily_parcel_volume}/Tag` : (profile.parcel_volume_range || "unknown"))} ${evBadge(profile.parcel_volume_evidence_type)}</div>
               <div><strong>Lagertyp / Retouren:</strong> ${escapeHtml(profile.warehouse_type || "unknown")} / ${escapeHtml(profile.return_process || "unknown")}</div>
               <div><strong>Carrier:</strong> ${escapeHtml((profile.shipping_carriers || []).join(", ") || "–")}</div>
               <div><strong>Marktplätze:</strong> ${escapeHtml((profile.marketplaces || []).join(", ") || "–")}</div>
@@ -1737,7 +1742,7 @@
               <div style="grid-column: 1 / -1;"><strong>Wachstumssignale:</strong> ${growthHtml}</div>
             </div>
             <div class="uwg-note">
-              <strong>Rechtlicher Hinweis (§ 7 UWG):</strong> Eine Impressums-E-Mail berechtigt nicht automatisch zum Versand von Werbe-E-Mails ohne vorherige Einwilligung. Bitte Recherche, Qualifizierung und zulässige B2B-Kontaktaufnahme (z. B. mutmaßliche Einwilligung bei Telefonansprache) sauber trennen.
+              <strong>Rechtlicher Hinweis (§ 7 UWG):</strong> Eine Impressums-E-Mail berechtigt nicht automatisch zum Versand von Werbe-E-Mails ohne vorherige Einwilligung. Die weitere Vertriebssteuerung erfolgt über HubSpot.
             </div>
           </div>
 
@@ -1752,32 +1757,36 @@
           </div>
         `;
 
+        document.getElementById("btn-drawer-hubspot").addEventListener("click", () => {
+          syncSingleLeadToHubspot(entityId, domainName);
+        });
+
         document.getElementById("qual-form").addEventListener("submit", async (e) => {
           e.preventDefault();
           const btn = document.getElementById("btn-save-qual");
           btn.disabled = true;
           try {
-            const rawParcels = document.getElementById("q-daily-parcels").value.trim();
+            const rawOrders = document.getElementById("q-monthly-orders").value.trim();
+            const rawSkus = document.getElementById("q-sku-count").value.trim();
             const overrides = {
               fulfillment_status: document.getElementById("q-fulfillment-status").value,
-              parcel_volume_range: document.getElementById("q-volume-range").value,
-              warehouse_type: document.getElementById("q-warehouse-type").value,
+              monthly_order_range: document.getElementById("q-order-range").value,
             };
-            if (rawParcels !== "") {
-              overrides.daily_parcel_volume = Number(rawParcels);
+            if (rawOrders !== "") {
+              overrides.estimated_monthly_orders = Number(rawOrders);
+            }
+            if (rawSkus !== "") {
+              overrides.estimated_sku_count = Number(rawSkus);
             }
             await fetchJson(`/api/v1/scoring/entities/${entityId}/qualification`, {
               method: "PATCH",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                sales_status: document.getElementById("q-sales-status").value,
-                next_action: document.getElementById("q-next-action").value,
-                internal_notes: document.getElementById("q-notes").value,
                 overrides,
                 rescore: true,
               }),
             });
-            showToast(`Qualifizierung für ${domainName} gespeichert und neu bewertet.`);
+            showToast(`Daten für ${domainName} gespeichert und neu bewertet.`);
             await inspectLead(entityId, domainName);
             await refreshAll();
           } catch (err) {
@@ -1969,10 +1978,89 @@
       }
     });
 
+    async function loadIcpProfile() {
+      try {
+        const prof = await fetchJson("/api/v1/scoring/icp-profiles/active");
+        activeIcpProfileCache = prof;
+        const cfg = prof.config || {};
+        const selected = new Set(cfg.target_monthly_order_brackets || ["500_1500", "1500_4000"]);
+        document.querySelectorAll(".icp-order-bracket").forEach((cb) => {
+          cb.checked = selected.has(cb.value);
+        });
+        document.getElementById("icp-min-sku").value = cfg.min_sku_count ?? 20;
+        document.getElementById("icp-max-sku").value = cfg.max_sku_count ?? 500;
+      } catch (_err) {
+        // Optional
+      }
+    }
+
+    document.getElementById("btn-toggle-icp").addEventListener("click", () => {
+      const panel = document.getElementById("icp-panel");
+      panel.classList.toggle("open");
+      if (panel.classList.contains("open")) loadIcpProfile();
+    });
+
+    document.getElementById("btn-save-icp").addEventListener("click", async () => {
+      try {
+        const prof = activeIcpProfileCache || (await fetchJson("/api/v1/scoring/icp-profiles/active"));
+        const selectedBrackets = Array.from(document.querySelectorAll(".icp-order-bracket"))
+          .filter((cb) => cb.checked)
+          .map((cb) => cb.value);
+        if (selectedBrackets.length === 0) {
+          showToast("Bitte mindestens einen Bestell-Korridor wählen.", "error");
+          return;
+        }
+        const nextConfig = {
+          ...(prof.config || {}),
+          target_monthly_order_brackets: selectedBrackets,
+          min_sku_count: Number(document.getElementById("icp-min-sku").value),
+          max_sku_count: Number(document.getElementById("icp-max-sku").value),
+        };
+        const updated = await fetchJson(`/api/v1/scoring/icp-profiles/${prof.profile_key}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ config: nextConfig }),
+        });
+        activeIcpProfileCache = updated;
+        showToast("ICP-Zielkorridor gespeichert. Neue Bewertungen nutzen sofort die neuen Zielwerte.");
+      } catch (err) {
+        showToast(`ICP-Speichern fehlgeschlagen: ${err.message}`, "error");
+      }
+    });
+
+    async function syncSingleLeadToHubspot(entityId, domainName) {
+      try {
+        const res = await fetchJson(`/api/v1/crm/entities/${entityId}/sync?provider=hubspot`, {
+          method: "POST",
+        });
+        if (res.sync_status === "synced") {
+          showToast(`HubSpot-Sync erfolgreich für ${domainName} (${res.last_action}, ID: ${res.external_object_id}).`);
+        } else {
+          showToast(`HubSpot-Sync fehlgeschlagen für ${domainName}: ${res.last_error || "Fehler"}`, "error");
+        }
+      } catch (err) {
+        showToast(`HubSpot-Sync Fehler: ${err.message}`, "error");
+      }
+    }
+
+    document.getElementById("btn-sync-hubspot-batch").addEventListener("click", async () => {
+      try {
+        const res = await fetchJson("/api/v1/crm/sync-qualified", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider: "hubspot", limit: 50, force_resync: false }),
+        });
+        showToast(
+          `HubSpot-Sync abgeschlossen: ${res.created} neu, ${res.updated} aktualisiert, ${res.skipped} unverändert, ${res.failed} fehlgeschlagen.`
+        );
+      } catch (err) {
+        showToast(`HubSpot-Batch-Sync Fehler: ${err.message}`, "error");
+      }
+    });
+
     // Leads filters & actions
     document.getElementById("filter-tier").addEventListener("change", loadLeads);
     document.getElementById("filter-lead-type").addEventListener("change", loadLeads);
-    document.getElementById("filter-sales-status").addEventListener("change", loadLeads);
     document.getElementById("filter-qualified").addEventListener("change", loadLeads);
     document.getElementById("filter-promoted").addEventListener("change", loadLeads);
     document.getElementById("export-delimiter").addEventListener("change", updateExportLink);
@@ -2000,6 +2088,11 @@
       const inspectBtn = event.target.closest(".btn-inspect");
       if (inspectBtn) {
         inspectLead(inspectBtn.dataset.entityId, inspectBtn.dataset.domain);
+        return;
+      }
+      const hubspotBtn = event.target.closest(".btn-hubspot");
+      if (hubspotBtn) {
+        syncSingleLeadToHubspot(hubspotBtn.dataset.entityId, hubspotBtn.dataset.domain);
         return;
       }
       const excludeBtn = event.target.closest(".btn-exclude");

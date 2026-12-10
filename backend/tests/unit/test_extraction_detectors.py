@@ -256,3 +256,28 @@ def test_classifies_mixed_and_external_3pl_fulfillment_statuses() -> None:
     assert ext.fulfillment_status_evidence_type == "verified"
     assert ext.warehouse_type == "external"
     assert ext.return_process == "external"
+
+
+def test_extracts_verified_sku_count_and_monthly_orders() -> None:
+    pages = [
+        PageSnapshotInput(
+            fetched_page_id=15,
+            page_category="shop_catalog",
+            url="https://www.tee-manufaktur.de/shop",
+            title="Tee Shop",
+            meta_description=None,
+            text_content=(
+                "Zeige 1-24 von 185 Produkten. "
+                "Wir versenden über 1200 Bestellungen pro Monat aus unserem eigenen Lager."
+            ),
+            html_snapshot="<html><body>Shop</body></html>",
+        )
+    ]
+
+    res = extract_fulfillment_signals(pages)
+    assert res.estimated_sku_count == 185
+    assert res.sku_count_evidence_type == "verified"
+    assert res.estimated_sku_bucket == "small_26_250"
+    assert res.estimated_monthly_orders == 1200
+    assert res.monthly_order_range == "500_1500"
+    assert res.monthly_order_evidence_type == "verified"

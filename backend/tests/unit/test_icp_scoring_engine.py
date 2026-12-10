@@ -39,6 +39,11 @@ def test_scores_ideal_icp_shop_as_tier_a_qualified_lead() -> None:
         daily_parcel_volume=35,
         parcel_volume_range="25-50",
         parcel_volume_evidence_type="verified",
+        estimated_monthly_orders=1000,
+        monthly_order_range="500_1500",
+        monthly_order_evidence_type="verified",
+        estimated_sku_count=180,
+        sku_count_evidence_type="verified",
         warehouse_type="own_warehouse",
         return_process="inhouse",
         marketplaces=["Amazon", "eBay"],
@@ -61,11 +66,11 @@ def test_scores_ideal_icp_shop_as_tier_a_qualified_lead() -> None:
     assert result.disqualification_reasons == []
     assert "Priorität A" in result.sales_recommendation
     assert result.dimension_scores == {
-        "outsourcing_potential": 30.0,
-        "shipping_volume": 25.0,
-        "product_storage_fit": 15.0,
-        "geographic_fit": 15.0,
-        "growth_potential": 10.0,
+        "outsourcing_potential": 20.0,
+        "shipping_volume": 35.0,
+        "product_storage_fit": 25.0,
+        "geographic_fit": 10.0,
+        "growth_potential": 5.0,
         "decision_maker_reachability": 5.0,
     }
 
@@ -231,6 +236,33 @@ def test_custom_icp_profile_config_changes_scoring_without_code_changes() -> Non
         "geographic_fit"
     ]
     assert custom_res.fit_score > default_res.fit_score
+
+    # Wählbare Bestell-Korridore: unter_500 auswählen -> Shop mit 300 Best./Monat bekommt volle 35 Pkt.
+    small_order_shop = ScoringInput(
+        domain_lifecycle_status="active",
+        has_active_exclusion=False,
+        is_ecommerce_shop=True,
+        shop_confidence=Decimal("0.900"),
+        detected_platform="shopify",
+        is_german_relevant=True,
+        legal_form="GmbH",
+        vat_id="DE123456789",
+        registration_number=None,
+        postal_code="67346",
+        city="Speyer",
+        estimated_monthly_orders=300,
+        monthly_order_range="under_500",
+        monthly_order_evidence_type="verified",
+        estimated_sku_count=120,
+        sku_count_evidence_type="verified",
+    )
+    under_500_profile = IcpProfileConfig(target_monthly_order_brackets=["under_500"])
+    large_only_profile = IcpProfileConfig(target_monthly_order_brackets=["4000_plus"])
+    res_under = evaluate_icp_score(small_order_shop, profile_config=under_500_profile)
+    res_large = evaluate_icp_score(small_order_shop, profile_config=large_only_profile)
+    assert res_under.dimension_scores["shipping_volume"] == 35.0
+    assert res_under.dimension_scores["product_storage_fit"] == 25.0
+    assert res_under.fit_score > res_large.fit_score
 
     with pytest.raises(ValidationError):
         FitWeightsConfig(

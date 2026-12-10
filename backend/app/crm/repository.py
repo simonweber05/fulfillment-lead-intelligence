@@ -1,4 +1,5 @@
 from datetime import datetime
+import uuid
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -41,6 +42,22 @@ class CrmSyncRepository:
             if len(deduped) >= limit:
                 break
         return deduped
+
+    def get_lead_for_sync_by_entity(
+        self,
+        web_entity_public_id: uuid.UUID,
+    ) -> tuple[LeadScore, WebEntity, Domain, EntityProfile] | None:
+        stmt = (
+            select(LeadScore, WebEntity, Domain, EntityProfile)
+            .join(WebEntity, WebEntity.id == LeadScore.web_entity_id)
+            .join(Domain, Domain.id == LeadScore.domain_id)
+            .join(EntityProfile, EntityProfile.id == LeadScore.entity_profile_id)
+            .where(WebEntity.public_id == web_entity_public_id)
+        )
+        row = self._db.execute(stmt).one_or_none()
+        if row is None:
+            return None
+        return row[0], row[1], row[2], row[3]
 
     def get_existing_record(
         self,

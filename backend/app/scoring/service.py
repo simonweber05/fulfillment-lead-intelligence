@@ -5,7 +5,11 @@ import uuid
 from sqlalchemy.orm import Session
 
 from app.db.models.intelligence_models import LeadScore
-from app.extraction.fulfillment_extractor import _volume_to_range
+from app.extraction.fulfillment_extractor import (
+    _sku_count_to_bucket,
+    _volume_to_range,
+    monthly_orders_to_range,
+)
 from app.scoring.engine import ScoringInput, evaluate_icp_score
 from app.scoring.export import LeadExportRow, serialize_leads_to_csv
 from app.scoring.icp_profile import IcpProfileService
@@ -92,6 +96,11 @@ class LeadScoringService:
             daily_parcel_volume=profile.daily_parcel_volume,
             parcel_volume_range=profile.parcel_volume_range,
             parcel_volume_evidence_type=profile.parcel_volume_evidence_type,
+            estimated_monthly_orders=profile.estimated_monthly_orders,
+            monthly_order_range=profile.monthly_order_range,
+            monthly_order_evidence_type=profile.monthly_order_evidence_type,
+            estimated_sku_count=profile.estimated_sku_count,
+            sku_count_evidence_type=profile.sku_count_evidence_type,
             warehouse_type=profile.warehouse_type,
             return_process=profile.return_process,
             marketplaces=list(profile.marketplaces or []),
@@ -105,6 +114,8 @@ class LeadScoringService:
         revenue = calculate_revenue_potential(
             daily_parcel_volume=profile.daily_parcel_volume,
             parcel_volume_range=profile.parcel_volume_range,
+            estimated_monthly_orders=profile.estimated_monthly_orders,
+            monthly_order_range=profile.monthly_order_range,
             working_days_per_month=pricing_cfg.working_days_per_month,
             pick_pack_fee_eur=pricing_cfg.pick_pack_fee_eur,
             monthly_storage_fee_eur=pricing_cfg.monthly_storage_fee_eur,
@@ -171,6 +182,13 @@ class LeadScoringService:
                         profile.parcel_volume_range = inferred_range
                         merged_overrides["parcel_volume_range"] = inferred_range
                         profile.parcel_volume_evidence_type = "verified"
+                        if "estimated_monthly_orders" not in override_updates:
+                            inferred_monthly = vol * 22
+                            profile.estimated_monthly_orders = inferred_monthly
+                            profile.monthly_order_range = monthly_orders_to_range(inferred_monthly)
+                            profile.monthly_order_evidence_type = "verified"
+                            merged_overrides["estimated_monthly_orders"] = inferred_monthly
+                            merged_overrides["monthly_order_range"] = profile.monthly_order_range
                     else:
                         profile.daily_parcel_volume = None
                         merged_overrides.pop("daily_parcel_volume", None)
@@ -180,6 +198,34 @@ class LeadScoringService:
                         if override_updates["parcel_volume_range"] == "unknown"
                         else "verified"
                     )
+
+                if "estimated_monthly_orders" in override_updates:
+                    mo = int(override_updates["estimated_monthly_orders"])
+                    if mo > 0:
+                        inferred_mo_range = monthly_orders_to_range(mo)
+                        profile.monthly_order_range = inferred_mo_range
+                        merged_overrides["monthly_order_range"] = inferred_mo_range
+                        profile.monthly_order_evidence_type = "verified"
+                    else:
+                        profile.estimated_monthly_orders = None
+                        merged_overrides.pop("estimated_monthly_orders", None)
+                elif "monthly_order_range" in override_updates:
+                    profile.monthly_order_evidence_type = (
+                        "unknown"
+                        if override_updates["monthly_order_range"] == "unknown"
+                        else "verified"
+                    )
+
+                if "estimated_sku_count" in override_updates:
+                    skus = int(override_updates["estimated_sku_count"])
+                    if skus > 0:
+                        bucket = _sku_count_to_bucket(skus)
+                        profile.estimated_sku_bucket = bucket
+                        merged_overrides["estimated_sku_bucket"] = bucket
+                        profile.sku_count_evidence_type = "verified"
+                    else:
+                        profile.estimated_sku_count = None
+                        merged_overrides.pop("estimated_sku_count", None)
 
                 merged_overrides["updated_at"] = now.isoformat()
                 profile.manual_overrides = merged_overrides
@@ -247,6 +293,11 @@ class LeadScoringService:
                 shipping_carriers=list(profile.shipping_carriers),
                 fulfillment_status=profile.fulfillment_status,
                 parcel_volume_range=profile.parcel_volume_range,
+                estimated_sku_count=profile.estimated_sku_count,
+                sku_count_evidence_type=profile.sku_count_evidence_type,
+                estimated_monthly_orders=profile.estimated_monthly_orders,
+                monthly_order_range=profile.monthly_order_range,
+                monthly_order_evidence_type=profile.monthly_order_evidence_type,
                 sales_status=profile.sales_status,  # type: ignore[arg-type]
                 next_action=profile.next_action,
                 scoring_version=score.scoring_version,

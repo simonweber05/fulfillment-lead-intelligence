@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.deps import get_crm_sync_service
@@ -25,6 +27,28 @@ async def sync_qualified_leads_to_crm(
             limit=req.limit,
             force_resync=req.force_resync,
         )
+    except CrmConfigurationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post("/entities/{public_id}/sync", response_model=CrmSyncRecordRead)
+async def sync_single_lead_to_crm(
+    public_id: uuid.UUID,
+    provider: str = Query(default="hubspot", min_length=1, max_length=50),
+    force_resync: bool = Query(default=True),
+    service: CrmSyncService = Depends(get_crm_sync_service),
+) -> CrmSyncRecordRead:
+    try:
+        return await service.sync_single_lead(
+            public_id,
+            provider=provider,
+            force_resync=force_resync,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except CrmConfigurationError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

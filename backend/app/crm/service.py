@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import uuid
 
 from sqlalchemy.orm import Session
 
@@ -63,6 +64,15 @@ class CrmSyncService:
             self_fulfillment_hint=bool(
                 (profile.fulfillment_signals or {}).get("self_fulfillment_hint")
             ),
+            fulfillment_status=profile.fulfillment_status,
+            lead_type=score.lead_type,
+            fit_score=score.fit_score,
+            intent_score=score.intent_score,
+            confidence_score=score.confidence_score,
+            estimated_monthly_orders=profile.estimated_monthly_orders,
+            monthly_order_range=profile.monthly_order_range,
+            estimated_sku_count=profile.estimated_sku_count,
+            estimated_monthly_revenue_eur=score.estimated_monthly_revenue_eur,
             vat_id=profile.vat_id,
             top_reasons=extract_top_reasons(list(score.score_reasons or []), limit=3),
         )
@@ -169,6 +179,71 @@ class CrmSyncService:
             failed=failed,
             items=items,
         )
+
+    async def sync_single_lead(
+        self,
+        web_entity_public_id: uuid.UUID,
+        *,
+        provider: str = "hubspot",
+        force_resync: bool = True,
+    ) -> CrmSyncRecordRead:
+        connector = self._registry.get(provider)
+        connector.validate_configuration()
+        provider_code = connector.provider_code
+
+        target = self._repo.get_lead_for_sync_by_entity(web_entity_public_id)
+        if target is None:
+            raise LookupError(
+                f"Für WebEntity {web_entity_public_id} existiert noch kein bewerteter Lead."
+            )
+        score, entity, domain, profile = target
+        payload = self._build_payload(score, entity, domain, profile)
+        payload_hash = compute_lead_payload_hash(payload)
+        existing = self._repo.get_existing_record(
+            crm_provider=provider_code,
+            domain_id=domain.id,
+        )
+
+        if (
+            existing is not None
+            and existing.sync_status == "synced"
+            and existing.payload_hash == payload_hash
+            and not force_resync
+        ):
+            return self._to_record_read(existing, domain, entity)
+
+        now = datetime.now(timezone.utc)
+        try:
+            upsert_res = await connector.upsert_lead(payload)
+            record = self._repo.upsert_sync_record(
+                domain_id=domain.id,
+                web_entity_id=entity.id,
+                lead_score_id=score.id,
+                crm_provider=provider_code,
+                external_object_id=upsert_res.external_object_id,
+                sync_status="synced",
+                last_action=upsert_res.action,
+                payload_hash=payload_hash,
+                last_error=None,
+                synced_at=now,
+            )
+            self._db.commit()
+            return self._to_record_read(record, domain, entity)
+        except CrmSyncError as exc:
+            record = self._repo.upsert_sync_record(
+                domain_id=domain.id,
+                web_entity_id=entity.id,
+                lead_score_id=score.id,
+                crm_provider=provider_code,
+                external_object_id=existing.external_object_id if existing else None,
+                sync_status="failed",
+                last_action="failed",
+                payload_hash=payload_hash,
+                last_error=str(exc)[:1000],
+                synced_at=now,
+            )
+            self._db.commit()
+            return self._to_record_read(record, domain, entity)
 
     def list_sync_records(
         self,

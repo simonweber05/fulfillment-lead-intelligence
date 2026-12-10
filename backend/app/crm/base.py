@@ -32,6 +32,15 @@ class CrmLeadPayload:
     decision_maker_role: str | None = None
     shipping_carriers: list[str] = field(default_factory=list)
     self_fulfillment_hint: bool = False
+    fulfillment_status: str = "unknown"
+    lead_type: str = "unknown"
+    fit_score: Decimal | None = None
+    intent_score: Decimal | None = None
+    confidence_score: Decimal | None = None
+    estimated_monthly_orders: int | None = None
+    monthly_order_range: str = "unknown"
+    estimated_sku_count: int | None = None
+    estimated_monthly_revenue_eur: Decimal | None = None
     vat_id: str | None = None
     top_reasons: list[str] = field(default_factory=list)
 
@@ -60,6 +69,21 @@ def compute_lead_payload_hash(payload: CrmLeadPayload) -> str:
         "decision_maker_role": payload.decision_maker_role,
         "shipping_carriers": list(payload.shipping_carriers),
         "self_fulfillment_hint": payload.self_fulfillment_hint,
+        "fulfillment_status": payload.fulfillment_status,
+        "lead_type": payload.lead_type,
+        "fit_score": f"{payload.fit_score:.2f}" if payload.fit_score is not None else None,
+        "intent_score": f"{payload.intent_score:.2f}" if payload.intent_score is not None else None,
+        "confidence_score": (
+            f"{payload.confidence_score:.2f}" if payload.confidence_score is not None else None
+        ),
+        "estimated_monthly_orders": payload.estimated_monthly_orders,
+        "monthly_order_range": payload.monthly_order_range,
+        "estimated_sku_count": payload.estimated_sku_count,
+        "estimated_monthly_revenue_eur": (
+            f"{payload.estimated_monthly_revenue_eur:.2f}"
+            if payload.estimated_monthly_revenue_eur is not None
+            else None
+        ),
         "vat_id": payload.vat_id,
         "top_reasons": list(payload.top_reasons),
     }

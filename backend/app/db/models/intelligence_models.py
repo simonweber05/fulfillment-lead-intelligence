@@ -120,6 +120,17 @@ class EntityProfile(Base):
     marketplaces: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     growth_signals: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     estimated_sku_bucket: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    estimated_sku_count: Mapped[int | None] = mapped_column(Integer)
+    sku_count_evidence_type: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="unknown"
+    )
+    estimated_monthly_orders: Mapped[int | None] = mapped_column(Integer)
+    monthly_order_range: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="unknown"
+    )
+    monthly_order_evidence_type: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="unknown"
+    )
     manual_overrides: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     sales_status: Mapped[str] = mapped_column(String(32), nullable=False, default="new")
     next_action: Mapped[str | None] = mapped_column(Text)

@@ -49,6 +49,11 @@ class ScoringInput:
     daily_parcel_volume: int | None = None
     parcel_volume_range: str = "unknown"
     parcel_volume_evidence_type: str = "unknown"
+    estimated_monthly_orders: int | None = None
+    monthly_order_range: str = "unknown"
+    monthly_order_evidence_type: str = "unknown"
+    estimated_sku_count: int | None = None
+    sku_count_evidence_type: str = "unknown"
     warehouse_type: str = "unknown"
     return_process: str = "unknown"
     marketplaces: list[str] = field(default_factory=list)
@@ -184,6 +189,73 @@ def _resolve_fulfillment_status(data: ScoringInput) -> tuple[str, str]:
     return "unknown", "unknown"
 
 
+MONTHLY_BRACKET_ORDER: tuple[str, ...] = (
+    "under_500",
+    "500_1500",
+    "1500_4000",
+    "4000_plus",
+)
+
+MONTHLY_BRACKET_LABELS: dict[str, str] = {
+    "under_500": "unter 500/Monat",
+    "500_1500": "500–1.500/Monat",
+    "1500_4000": "1.500–4.000/Monat",
+    "4000_plus": "4.000+/Monat",
+}
+
+
+def _resolve_monthly_order_bracket(data: ScoringInput) -> tuple[str, str, int | None]:
+    if data.estimated_monthly_orders is not None and data.estimated_monthly_orders > 0:
+        mo = int(data.estimated_monthly_orders)
+        if mo < 500:
+            return "under_500", "verified", mo
+        if mo <= 1500:
+            return "500_1500", "verified", mo
+        if mo <= 4000:
+            return "1500_4000", "verified", mo
+        return "4000_plus", "verified", mo
+
+    if data.daily_parcel_volume is not None and data.daily_parcel_volume > 0:
+        mo = int(data.daily_parcel_volume) * 22
+        if mo < 500:
+            return "under_500", "verified", mo
+        if mo <= 1500:
+            return "500_1500", "verified", mo
+        if mo <= 4000:
+            return "1500_4000", "verified", mo
+        return "4000_plus", "verified", mo
+
+    raw_range = (data.monthly_order_range or "unknown").strip()
+    if raw_range in MONTHLY_BRACKET_LABELS:
+        ev = (data.monthly_order_evidence_type or "estimated").strip().lower()
+        return raw_range, ev if ev != "unknown" else "estimated", None
+
+    # Fallback auf ältere Tages-Range
+    legacy_map = {
+        "0-10": "under_500",
+        "10-25": "under_500",
+        "25-50": "500_1500",
+        "50-100": "1500_4000",
+        "100+": "1500_4000",
+    }
+    if data.parcel_volume_range in legacy_map:
+        ev = (data.parcel_volume_evidence_type or "estimated").strip().lower()
+        return legacy_map[data.parcel_volume_range], ev if ev != "unknown" else "estimated", None
+
+    return "unknown", "unknown", None
+
+
+def _is_adjacent_bracket(bracket: str, selected: set[str]) -> bool:
+    if bracket not in MONTHLY_BRACKET_ORDER or not selected:
+        return False
+    idx = MONTHLY_BRACKET_ORDER.index(bracket)
+    return any(
+        abs(idx - MONTHLY_BRACKET_ORDER.index(sel)) == 1
+        for sel in selected
+        if sel in MONTHLY_BRACKET_ORDER
+    )
+
+
 def _determine_lead_type(fulfillment_status: str, warehouse_type: str) -> LeadType:
     if fulfillment_status in ("self_fulfilled", "mixed") or warehouse_type in (
         "home",
@@ -261,9 +333,6 @@ def evaluate_icp_score(
     )
     target_sku_buckets = frozenset(
         b.strip() for b in profile.target_sku_buckets if b.strip()
-    )
-    target_volume_ranges = frozenset(
-        r.strip() for r in profile.target_parcel_volume_ranges if r.strip()
     )
     fw = profile.fit_weights
 
@@ -388,102 +457,119 @@ def evaluate_icp_score(
             )
     outsourcing_score = round(min(1.0, outsourcing_ratio) * fw.outsourcing_potential, 2)
 
-    # 1b. Geschätztes Versandvolumen (Standard: 25 %)
+    # 1b. Monatliche Bestellungen (Standard: 35 % – nach wählbaren Zielkorridoren)
     volume_ratio = 0.0
-    if data.daily_parcel_volume is not None:
-        if profile.min_daily_parcels <= data.daily_parcel_volume <= profile.max_daily_parcels:
-            volume_ratio = 1.0
-            vol_reason = (
-                f"Belegtes Versandvolumen ({data.daily_parcel_volume}/Tag) im Zielkorridor "
-                f"({profile.min_daily_parcels}–{profile.max_daily_parcels}/Tag)."
-            )
-        elif data.daily_parcel_volume > profile.max_daily_parcels:
-            volume_ratio = 0.55
-            vol_reason = f"Hohes Versandvolumen ({data.daily_parcel_volume}/Tag, über SMB-Zielkorridor)."
-        else:
-            volume_ratio = 0.25
-            vol_reason = f"Geringes Versandvolumen ({data.daily_parcel_volume}/Tag, unter Zielkorridor)."
-        reasons.append(
-            ScoreReason(
-                dimension="shipping_volume",
-                code="verified_daily_parcel_volume",
-                points=round(volume_ratio * fw.shipping_volume, 2),
-                reason=vol_reason,
-            )
+    order_bracket, order_ev_type, resolved_monthly_orders = _resolve_monthly_order_bracket(data)
+    selected_brackets = set(profile.target_monthly_order_brackets or [])
+
+    if order_bracket != "unknown":
+        bracket_label = MONTHLY_BRACKET_LABELS.get(order_bracket, order_bracket)
+        count_prefix = (
+            f"~{resolved_monthly_orders} Bestellungen/Monat ({bracket_label})"
+            if resolved_monthly_orders is not None
+            else f"Bestell-Korridor {bracket_label}"
         )
-    elif parcel_range != "unknown":
-        if parcel_range in target_volume_ranges:
-            volume_ratio = 0.85 if parcel_ev_type == "verified" else 0.65
-            vol_reason = f"Versandvolumen-Korridor '{parcel_range}/Tag' ({parcel_ev_type}) im Zielbereich."
-        elif parcel_range == "100+":
-            volume_ratio = 0.45
-            vol_reason = f"Volumen-Korridor '100+/Tag' ({parcel_ev_type}), ggf. eigenes Logistikteam."
+        if order_bracket in selected_brackets:
+            volume_ratio = 1.0 if order_ev_type == "verified" else 0.75
+            vol_reason = f"{count_prefix} ({order_ev_type}) liegt im gewählten Zielkorridor."
+        elif _is_adjacent_bracket(order_bracket, selected_brackets):
+            volume_ratio = 0.45 if order_ev_type == "verified" else 0.35
+            vol_reason = f"{count_prefix} ({order_ev_type}) liegt nahe am Zielkorridor."
         else:
-            volume_ratio = 0.20
-            vol_reason = f"Kleiner Volumen-Korridor '{parcel_range}/Tag' ({parcel_ev_type})."
+            volume_ratio = 0.15
+            vol_reason = f"{count_prefix} ({order_ev_type}) liegt außerhalb des Zielkorridors."
         reasons.append(
             ScoreReason(
                 dimension="shipping_volume",
-                code="parcel_volume_range_match",
+                code="monthly_order_bracket_match",
                 points=round(volume_ratio * fw.shipping_volume, 2),
                 reason=vol_reason,
             )
         )
     shipping_volume_score = round(volume_ratio * fw.shipping_volume, 2)
 
-    # 1c. Produkt- & Lagerfähigkeit / Plattform-Fit (Standard: 15 %)
+    # 1c. SKU-Anzahl & Plattform-Fit (Standard: 25 % – 70 % SKUs, 30 % Plattform)
     product_ratio = 0.0
-    normalized_platform = (data.detected_platform or "").strip().lower() or None
-    if normalized_platform in core_platforms:
-        product_ratio += 0.60
+    sku_ev_type = (data.sku_count_evidence_type or "unknown").strip().lower()
+    if data.estimated_sku_count is not None and data.estimated_sku_count > 0:
+        skus = int(data.estimated_sku_count)
+        if profile.min_sku_count <= skus <= profile.max_sku_count:
+            sku_sub = 1.0 if sku_ev_type == "verified" else 0.85
+            sku_reason = (
+                f"{skus} unterschiedliche SKUs ({sku_ev_type}) im Zielbereich "
+                f"({profile.min_sku_count}–{profile.max_sku_count} SKUs)."
+            )
+        elif (
+            max(1, profile.min_sku_count // 2) <= skus < profile.min_sku_count
+            or profile.max_sku_count < skus <= profile.max_sku_count * 3
+        ):
+            sku_sub = 0.50
+            sku_reason = (
+                f"{skus} SKUs ({sku_ev_type}) leicht außerhalb des Zielbereichs "
+                f"({profile.min_sku_count}–{profile.max_sku_count} SKUs)."
+            )
+        else:
+            sku_sub = 0.20
+            sku_reason = f"{skus} SKUs ({sku_ev_type}) deutlich außerhalb des Zielbereichs."
+        product_ratio += 0.70 * sku_sub
         reasons.append(
             ScoreReason(
                 dimension="product_storage_fit",
-                code="core_wms_platform",
-                points=round(0.60 * fw.product_storage_fit, 2),
-                reason=f"Kern-WMS-Plattform erkannt: {normalized_platform}.",
+                code="sku_count_fit",
+                points=round(0.70 * sku_sub * fw.product_storage_fit, 2),
+                reason=sku_reason,
             )
         )
-    elif normalized_platform in secondary_platforms:
-        product_ratio += 0.35
-        reasons.append(
-            ScoreReason(
-                dimension="product_storage_fit",
-                code="secondary_platform",
-                points=round(0.35 * fw.product_storage_fit, 2),
-                reason=f"Unterstützte Shopsystem-Plattform erkannt: {normalized_platform}.",
-            )
-        )
-    elif normalized_platform is not None:
-        product_ratio += 0.15
-        reasons.append(
-            ScoreReason(
-                dimension="product_storage_fit",
-                code="other_detected_platform",
-                points=round(0.15 * fw.product_storage_fit, 2),
-                reason=f"Sonstige Shopsystem-Plattform erkannt: {normalized_platform}.",
-            )
-        )
-    # Unbekannte Plattform -> 0.0 Punkte (fehlende Daten werden nicht positiv gewertet)
-
-    if data.estimated_sku_bucket in target_sku_buckets:
-        product_ratio += 0.40
+    elif data.estimated_sku_bucket in target_sku_buckets:
+        product_ratio += 0.55
         reasons.append(
             ScoreReason(
                 dimension="product_storage_fit",
                 code="target_sku_bucket",
-                points=round(0.40 * fw.product_storage_fit, 2),
+                points=round(0.55 * fw.product_storage_fit, 2),
                 reason=f"Passende Sortimentsgröße: {data.estimated_sku_bucket}.",
             )
         )
     elif data.estimated_sku_bucket == "micro_1_25":
-        product_ratio += 0.15
+        product_ratio += 0.25
         reasons.append(
             ScoreReason(
                 dimension="product_storage_fit",
                 code="micro_sku_bucket",
-                points=round(0.15 * fw.product_storage_fit, 2),
+                points=round(0.25 * fw.product_storage_fit, 2),
                 reason="Kleines Sortiment (1–25 SKUs) erkannt.",
+            )
+        )
+
+    normalized_platform = (data.detected_platform or "").strip().lower() or None
+    if normalized_platform in core_platforms:
+        product_ratio += 0.30
+        reasons.append(
+            ScoreReason(
+                dimension="product_storage_fit",
+                code="core_wms_platform",
+                points=round(0.30 * fw.product_storage_fit, 2),
+                reason=f"Kern-WMS-Plattform erkannt: {normalized_platform}.",
+            )
+        )
+    elif normalized_platform in secondary_platforms:
+        product_ratio += 0.18
+        reasons.append(
+            ScoreReason(
+                dimension="product_storage_fit",
+                code="secondary_platform",
+                points=round(0.18 * fw.product_storage_fit, 2),
+                reason=f"Unterstützte Shopsystem-Plattform erkannt: {normalized_platform}.",
+            )
+        )
+    elif normalized_platform is not None:
+        product_ratio += 0.08
+        reasons.append(
+            ScoreReason(
+                dimension="product_storage_fit",
+                code="other_detected_platform",
+                points=round(0.08 * fw.product_storage_fit, 2),
+                reason=f"Sonstige Shopsystem-Plattform erkannt: {normalized_platform}.",
             )
         )
     product_storage_score = round(min(1.0, product_ratio) * fw.product_storage_fit, 2)
@@ -690,16 +776,21 @@ def evaluate_icp_score(
     elif fulfillment_ev_type == "inferred":
         raw_conf += 12.0
 
-    if parcel_ev_type == "verified":
+    if order_ev_type == "verified":
         raw_conf += 15.0
-    elif parcel_ev_type == "estimated":
+    elif order_ev_type == "estimated":
         raw_conf += 7.0
+
+    if sku_ev_type == "verified":
+        raw_conf += 5.0
+    elif sku_ev_type == "estimated":
+        raw_conf += 3.0
+    elif unique_carriers or data.estimated_sku_bucket != "unknown":
+        raw_conf += 2.0
 
     if valid_dms:
         raw_conf += 5.0
     if valid_emails or valid_phones:
-        raw_conf += 5.0
-    if unique_carriers or data.estimated_sku_bucket != "unknown":
         raw_conf += 5.0
 
     confidence_score = _quantize_score(raw_conf)

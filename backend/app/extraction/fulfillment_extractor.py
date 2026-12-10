@@ -157,6 +157,33 @@ EXPLICIT_DAILY_PARCEL_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+EXPLICIT_MONTHLY_ORDER_PATTERN = re.compile(
+    r"(?:über|mehr\s+als|rund|ca\.?)\s+(\d{2,6})\s+"
+    r"(?:pakete|bestellungen|sendungen)\s+(?:pro\s+monat|monatlich|im\s+monat)",
+    re.IGNORECASE,
+)
+
+SKU_TEXT_COUNT_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"(?:von|aus)\s+(\d{1,5})\s+(?:produkten|artikeln|ergebnissen|products|items)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(\d{2,5})\s+(?:produkte|artikel|products)\s+(?:gefunden|verfügbar|im\s+sortiment|im\s+shop)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?:über|mehr\s+als|rund)\s+(\d{2,5})\s+(?:verschiedene\s+)?(?:produkte|artikel|skus)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r'"numberOfItems"\s*:\s*(\d{1,5})', re.IGNORECASE),
+)
+
+UNIQUE_PRODUCT_HREF_PATTERN = re.compile(
+    r"""href\s*=\s*["']([^"'?#]*(?:/products/|/produkt/|/product/|/p/|/detail/|/artikel/)[^"'?#]+)["']""",
+    re.IGNORECASE,
+)
+
 PRODUCT_URL_PATTERN = re.compile(
     r"(/products/|/produkt/|/product/|/p/|/detail/|/artikel/)",
     re.IGNORECASE,
@@ -174,6 +201,11 @@ class FulfillmentExtractionResult:
     daily_parcel_volume: int | None = None
     parcel_volume_range: str = "unknown"
     parcel_volume_evidence_type: EvidenceType = "unknown"
+    estimated_sku_count: int | None = None
+    sku_count_evidence_type: EvidenceType = "unknown"
+    estimated_monthly_orders: int | None = None
+    monthly_order_range: str = "unknown"
+    monthly_order_evidence_type: EvidenceType = "unknown"
     warehouse_type: str = "unknown"
     return_process: str = "unknown"
     marketplaces: list[str] = field(default_factory=list)
@@ -186,17 +218,66 @@ def _snippet(text: str, match: re.Match[str], radius: int = 45) -> str:
     return " ".join(text[start:end].split())[:240]
 
 
-def _estimate_sku_bucket(pages: list[PageSnapshotInput]) -> str:
-    product_link_count = 0
-    for page in pages:
-        product_link_count += len(PRODUCT_URL_PATTERN.findall(page.html_snapshot))
-    if product_link_count == 0:
+def _sku_count_to_bucket(sku_count: int | None) -> str:
+    if sku_count is None or sku_count <= 0:
         return "unknown"
-    if product_link_count <= 10:
+    if sku_count <= 25:
         return "micro_1_25"
-    if product_link_count <= 40:
+    if sku_count <= 250:
         return "small_26_250"
-    return "medium_251_2500"
+    if sku_count <= 2500:
+        return "medium_251_2500"
+    return "large_2500_plus"
+
+
+def _extract_sku_count(
+    pages: list[PageSnapshotInput],
+    evidences: list[EvidenceDraft],
+) -> tuple[int | None, EvidenceType, str]:
+    verified_counts: list[int] = []
+    unique_product_urls: set[str] = set()
+    raw_link_hits = 0
+
+    for page in pages:
+        for pat in SKU_TEXT_COUNT_PATTERNS:
+            m = pat.search(page.text_content) or pat.search(page.html_snapshot)
+            if m:
+                val = int(m.group(1))
+                if 1 <= val <= 100_000:
+                    verified_counts.append(val)
+                    src = page.text_content if pat.search(page.text_content) else page.html_snapshot
+                    evidences.append(
+                        EvidenceDraft(
+                            fetched_page_id=page.fetched_page_id,
+                            signal_category="catalog_scale",
+                            signal_key="sku_count",
+                            signal_value=str(val),
+                            confidence=Decimal("0.880"),
+                            source_url=page.url,
+                            page_category=page.page_category,
+                            evidence_snippet=_snippet(src, m),
+                            evidence_type="verified",
+                        )
+                    )
+                    break
+
+        for href in UNIQUE_PRODUCT_HREF_PATTERN.findall(page.html_snapshot):
+            unique_product_urls.add(href.strip().lower())
+        raw_link_hits += len(PRODUCT_URL_PATTERN.findall(page.html_snapshot))
+
+    if verified_counts:
+        best_verified = max(verified_counts)
+        return best_verified, "verified", _sku_count_to_bucket(best_verified)
+
+    if unique_product_urls:
+        est_count = len(unique_product_urls)
+        # Wenn nur wenige Links auf der Startseite sichtbar waren, konservativ als Untergrenze schätzen
+        return est_count, "estimated", _sku_count_to_bucket(est_count)
+
+    if raw_link_hits > 0:
+        return raw_link_hits, "estimated", _sku_count_to_bucket(raw_link_hits)
+
+    return None, "unknown", "unknown"
 
 
 def _volume_to_range(daily_volume: int) -> str:
@@ -209,6 +290,74 @@ def _volume_to_range(daily_volume: int) -> str:
     if daily_volume < 100:
         return "50-100"
     return "100+"
+
+
+def monthly_orders_to_range(monthly_orders: int) -> str:
+    if monthly_orders < 500:
+        return "under_500"
+    if monthly_orders <= 1500:
+        return "500_1500"
+    if monthly_orders <= 4000:
+        return "1500_4000"
+    return "4000_plus"
+
+
+def _estimate_monthly_order_range(
+    *,
+    explicit_monthly_orders: int | None,
+    sku_count: int | None,
+    carriers: list[str],
+    marketplaces: list[str],
+    growth_signal_keys: set[str],
+    signals: dict[str, object],
+) -> tuple[str, EvidenceType]:
+    if explicit_monthly_orders is not None:
+        return monthly_orders_to_range(explicit_monthly_orders), "verified"
+
+    # Konservative Schätzung: mindestens 2 unabhängige Skalierungsindizien
+    scale_points = 0
+    indicator_count = 0
+
+    if sku_count is not None:
+        indicator_count += 1
+        if sku_count >= 250:
+            scale_points += 3
+        elif sku_count >= 25:
+            scale_points += 2
+        else:
+            scale_points += 1
+
+    if len(carriers) >= 2:
+        scale_points += 2
+        indicator_count += 1
+    elif len(carriers) == 1:
+        scale_points += 1
+
+    if marketplaces:
+        scale_points += 2 if len(marketplaces) >= 2 else 1
+        indicator_count += 1
+
+    if "hiring_logistics" in growth_signal_keys:
+        scale_points += 3
+        indicator_count += 1
+    elif "hiring_general" in growth_signal_keys or "b2b_wholesale" in growth_signal_keys:
+        scale_points += 1
+        indicator_count += 1
+
+    if bool(signals.get("fast_dispatch_hint")) or bool(signals.get("international_shipping")):
+        scale_points += 1
+        indicator_count += 1
+
+    if indicator_count < 2:
+        return "unknown", "unknown"
+
+    if scale_points <= 3:
+        return "under_500", "estimated"
+    if scale_points <= 6:
+        return "500_1500", "estimated"
+    if scale_points <= 8:
+        return "1500_4000", "estimated"
+    return "4000_plus", "estimated"
 
 
 def _estimate_parcel_volume_range(
@@ -286,6 +435,7 @@ def extract_fulfillment_signals(pages: list[PageSnapshotInput]) -> FulfillmentEx
     return_external_found = False
     return_inhouse_found = False
     explicit_daily_volume: int | None = None
+    explicit_monthly_orders: int | None = None
 
     for page in pages:
         text = page.text_content
@@ -463,6 +613,8 @@ def extract_fulfillment_signals(pages: list[PageSnapshotInput]) -> FulfillmentEx
                 parsed_vol = int(m_vol.group(1))
                 if 1 <= parsed_vol <= 50_000:
                     explicit_daily_volume = parsed_vol
+                    if explicit_monthly_orders is None:
+                        explicit_monthly_orders = parsed_vol * 22
                     evidences.append(
                         EvidenceDraft(
                             fetched_page_id=page.fetched_page_id,
@@ -477,7 +629,27 @@ def extract_fulfillment_signals(pages: list[PageSnapshotInput]) -> FulfillmentEx
                         )
                     )
 
-    sku_bucket = _estimate_sku_bucket(pages)
+        if explicit_monthly_orders is None:
+            m_month = EXPLICIT_MONTHLY_ORDER_PATTERN.search(text)
+            if m_month:
+                parsed_month = int(m_month.group(1))
+                if 1 <= parsed_month <= 1_000_000:
+                    explicit_monthly_orders = parsed_month
+                    evidences.append(
+                        EvidenceDraft(
+                            fetched_page_id=page.fetched_page_id,
+                            signal_category="catalog_scale",
+                            signal_key="monthly_orders",
+                            signal_value=str(parsed_month),
+                            confidence=Decimal("0.900"),
+                            source_url=page.url,
+                            page_category=page.page_category,
+                            evidence_snippet=_snippet(text, m_month),
+                            evidence_type="verified",
+                        )
+                    )
+
+    sku_count, sku_count_ev_type, sku_bucket = _extract_sku_count(pages, evidences)
 
     has_self_hint = bool(signals.get("self_fulfillment_hint"))
     has_3pl_hint = bool(signals.get("external_3pl_hint"))
@@ -531,12 +703,23 @@ def extract_fulfillment_signals(pages: list[PageSnapshotInput]) -> FulfillmentEx
         growth_signal_keys=growth_signal_keys,
         signals=signals,
     )
+    monthly_order_range, monthly_order_evidence_type = _estimate_monthly_order_range(
+        explicit_monthly_orders=explicit_monthly_orders,
+        sku_count=sku_count,
+        carriers=carriers,
+        marketplaces=marketplaces,
+        growth_signal_keys=growth_signal_keys,
+        signals=signals,
+    )
 
     # Zusammenfassung auch in fulfillment_signals für Abwärtskompatibilität spiegeln
     signals["fulfillment_status"] = fulfillment_status
     signals["fulfillment_status_evidence_type"] = fulfillment_status_evidence_type
     signals["parcel_volume_range"] = parcel_volume_range
     signals["parcel_volume_evidence_type"] = parcel_volume_evidence_type
+    signals["monthly_order_range"] = monthly_order_range
+    signals["monthly_order_evidence_type"] = monthly_order_evidence_type
+    signals["estimated_sku_count"] = sku_count
     signals["warehouse_type"] = warehouse_type
     signals["return_process"] = return_process
 
@@ -550,6 +733,11 @@ def extract_fulfillment_signals(pages: list[PageSnapshotInput]) -> FulfillmentEx
         daily_parcel_volume=explicit_daily_volume,
         parcel_volume_range=parcel_volume_range,
         parcel_volume_evidence_type=parcel_volume_evidence_type,
+        estimated_sku_count=sku_count,
+        sku_count_evidence_type=sku_count_ev_type,
+        estimated_monthly_orders=explicit_monthly_orders,
+        monthly_order_range=monthly_order_range,
+        monthly_order_evidence_type=monthly_order_evidence_type,
         warehouse_type=warehouse_type,
         return_process=return_process,
         marketplaces=marketplaces,

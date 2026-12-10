@@ -70,6 +70,11 @@ class LeadListItemRead(BaseModel):
     shipping_carriers: list[str] = Field(default_factory=list)
     fulfillment_status: str = "unknown"
     parcel_volume_range: str = "unknown"
+    estimated_sku_count: int | None = None
+    sku_count_evidence_type: str = "unknown"
+    estimated_monthly_orders: int | None = None
+    monthly_order_range: str = "unknown"
+    monthly_order_evidence_type: str = "unknown"
     sales_status: SalesStatusLiteral = "new"
     next_action: str | None = None
     scoring_version: str
@@ -107,6 +112,11 @@ class ManualProfileOverridesInput(BaseModel):
     parcel_volume_range: Literal["0-10", "10-25", "25-50", "50-100", "100+", "unknown"] | None = (
         None
     )
+    estimated_monthly_orders: int | None = Field(default=None, ge=0, le=1_000_000)
+    monthly_order_range: Literal[
+        "under_500", "500_1500", "1500_4000", "4000_plus", "unknown"
+    ] | None = None
+    estimated_sku_count: int | None = Field(default=None, ge=0, le=100_000)
     warehouse_type: Literal["home", "own_warehouse", "external", "unknown"] | None = None
     return_process: Literal["inhouse", "external", "unknown"] | None = None
     detected_platform: str | None = Field(default=None, max_length=64)
