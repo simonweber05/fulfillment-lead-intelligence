@@ -1016,36 +1016,14 @@
     </div>
 
     <!-- ================================================================ -->
-    <!-- VIEW 1: LEADS & FILTER (Übersichtliche Filter-Ansicht)           -->
+    <!-- VIEW 1: LEADS & FILTER (Reine Lead- & Scoring-Ansicht)           -->
     <!-- ================================================================ -->
     <div id="view-leads" class="view-section active">
-      <section class="kpi-grid" aria-label="Funnel KPIs">
-        <div class="kpi-card">
-          <div class="kpi-label">Entdeckte Domains</div>
-          <div class="kpi-value" id="kpi-domains-total">–</div>
-          <div class="kpi-sub" id="kpi-domains-sub">Aktiv: – · Gesperrt: – · Unerreichbar: –</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Erkannte E-Commerce-Shops</div>
-          <div class="kpi-value" id="kpi-shops-detected">–</div>
-          <div class="kpi-sub" id="kpi-shops-sub">Gecrawlt: – · Profiliert: –</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Qualifizierte A/B-Leads</div>
-          <div class="kpi-value" id="kpi-qualified-total">–</div>
-          <div class="kpi-sub" id="kpi-tiers-sub">A: – · B: – · C: – · D: – · Disq.: –</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Discovery-Kosten &amp; CPQL</div>
-          <div class="kpi-value" id="kpi-total-cost">–</div>
-          <div class="kpi-sub" id="kpi-cpql-sub">Läufe: – · CPQL: –</div>
-        </div>
-      </section>
-
       <section class="panel">
         <div class="panel-header">
           <div>
-            <h2 class="panel-title">Leads (<span id="leads-count">0</span>)</h2>
+            <h2 class="panel-title">Leads &amp; Scoring (<span id="leads-count">0</span>)</h2>
+            <div class="muted" id="kpi-tiers-sub" style="margin-top: 3px;">Qualifiziert (A/B): <strong id="kpi-qualified-total">–</strong> · A: – · B: – · C: – · D: –</div>
             <div id="top-platforms" class="platform-pills">
               <span class="muted">Noch keine Plattformdaten vorhanden.</span>
             </div>
@@ -1053,12 +1031,6 @@
           <div class="controls-row">
             <button type="button" class="btn btn-primary" id="btn-sync-hubspot-batch">
               Qualifizierte → HubSpot
-            </button>
-            <button type="button" class="btn btn-secondary" id="btn-go-discovery">
-              + Neue Shop-Suche
-            </button>
-            <button type="button" class="btn btn-secondary" id="btn-batch-enrich">
-              Unanalysierte anreichern
             </button>
             <a id="btn-export-csv" class="btn btn-secondary" href="/api/v1/scoring/leads/export">
               CSV Export
@@ -1152,13 +1124,35 @@
     </div>
 
     <!-- ================================================================ -->
-    <!-- VIEW 2: SHOP-SUCHE / EINMALIGE MASSEN-DISCOVERY                  -->
+    <!-- VIEW 2: SHOP-SUCHE / DISCOVERY & CRAWL-PIPELINE                  -->
     <!-- ================================================================ -->
     <div id="view-discovery" class="view-section">
+      <section class="kpi-grid" aria-label="Discovery &amp; Crawl KPIs">
+        <div class="kpi-card">
+          <div class="kpi-label">Entdeckte Domains</div>
+          <div class="kpi-value" id="kpi-domains-total">–</div>
+          <div class="kpi-sub" id="kpi-domains-sub">Aktiv: – · Gesperrt: – · Unerreichbar: –</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Erkannte E-Commerce-Shops</div>
+          <div class="kpi-value" id="kpi-shops-detected">–</div>
+          <div class="kpi-sub" id="kpi-shops-sub">Gecrawlt: – · Profiliert: –</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Discovery-Kosten &amp; CPQL</div>
+          <div class="kpi-value" id="kpi-total-cost">–</div>
+          <div class="kpi-sub" id="kpi-cpql-sub">Läufe: – · CPQL: –</div>
+        </div>
+      </section>
+
       <section class="panel">
         <div class="panel-header">
           <h2 class="panel-title">Ein-Klick-Shop-Suche (Massen-Discovery)</h2>
-          <div class="preset-bar" style="margin-bottom: 0;">
+          <div class="controls-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-batch-enrich">
+              Unanalysierte Domains anreichern
+            </button>
+            <div class="preset-bar" style="margin-bottom: 0;">
             <button type="button" class="btn btn-secondary btn-sm" id="preset-d2c">
               3PL D2C-Starterpaket (10 Branchen)
             </button>
@@ -1171,6 +1165,7 @@
             <button type="button" class="btn btn-secondary btn-sm" id="preset-clear">
               Auswahl leeren
             </button>
+            </div>
           </div>
         </div>
 
@@ -1548,6 +1543,7 @@
       document.getElementById("view-profile").classList.toggle("active", tabName === "profile");
       updateBannerToLeadsVisibility();
       if (tabName === "discovery") {
+        loadOverview();
         refreshCampaignPreview();
         loadQueriesHistory();
       } else if (tabName === "profile") {
@@ -1694,11 +1690,10 @@
       document.getElementById("kpi-shops-sub").textContent =
         `Gecrawlt: ${data.entities_crawled} · Profiliert: ${data.entities_profiled}`;
 
-      document.getElementById("kpi-qualified-total").textContent = data.qualified_leads_total;
       document.getElementById("nav-leads-badge").textContent = data.qualified_leads_total;
       const t = data.leads_by_tier || {};
-      document.getElementById("kpi-tiers-sub").textContent =
-        `A: ${t.A ?? 0} · B: ${t.B ?? 0} · C: ${t.C ?? 0} · D: ${t.D ?? 0} · Disq.: ${t.disqualified ?? 0}`;
+      document.getElementById("kpi-tiers-sub").innerHTML =
+        `Qualifiziert (A/B): <strong>${escapeHtml(data.qualified_leads_total)}</strong> · A: ${t.A ?? 0} · B: ${t.B ?? 0} · C: ${t.C ?? 0} · D: ${t.D ?? 0} · Disq.: ${t.disqualified ?? 0}`;
 
       document.getElementById("kpi-total-cost").textContent =
         `$${Number(data.discovery_total_cost_usd || 0).toFixed(4)}`;
@@ -2369,7 +2364,6 @@
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
-    document.getElementById("btn-go-discovery").addEventListener("click", () => switchTab("discovery"));
     document.getElementById("btn-banner-to-leads").addEventListener("click", () => switchTab("leads"));
     document.getElementById("btn-refresh").addEventListener("click", refreshAll);
 
