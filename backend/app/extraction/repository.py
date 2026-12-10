@@ -123,6 +123,31 @@ class ExtractionRepository:
         profile.marketplaces = fulfillment_res.marketplaces
         profile.growth_signals = fulfillment_res.growth_signals
         profile.estimated_sku_bucket = fulfillment_res.estimated_sku_bucket
+
+        # Manuelle Korrekturen des Vertriebs bleiben bei Re-Extraktion erhalten
+        overrides = dict(profile.manual_overrides or {})
+        override_fields = (
+            "fulfillment_status",
+            "daily_parcel_volume",
+            "parcel_volume_range",
+            "warehouse_type",
+            "return_process",
+            "detected_platform",
+            "postal_code",
+            "city",
+            "legal_name",
+            "estimated_sku_bucket",
+        )
+        for field_name in override_fields:
+            if field_name in overrides and overrides[field_name] is not None:
+                setattr(profile, field_name, overrides[field_name])
+        if overrides.get("fulfillment_status") not in (None, "unknown"):
+            profile.fulfillment_status_evidence_type = "verified"
+        if overrides.get("daily_parcel_volume") is not None or overrides.get(
+            "parcel_volume_range"
+        ) not in (None, "unknown"):
+            profile.parcel_volume_evidence_type = "verified"
+
         profile.extracted_at = extracted_at
         self._db.flush()
 

@@ -120,6 +120,11 @@ class EntityProfile(Base):
     marketplaces: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     growth_signals: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     estimated_sku_bucket: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    manual_overrides: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    sales_status: Mapped[str] = mapped_column(String(32), nullable=False, default="new")
+    next_action: Mapped[str | None] = mapped_column(Text)
+    internal_notes: Mapped[str | None] = mapped_column(Text)
+    sales_status_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     extracted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -226,6 +231,16 @@ class LeadScore(Base):
     )
     lead_type: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
     sales_recommendation: Mapped[str | None] = mapped_column(Text)
+    estimated_monthly_parcels: Mapped[int | None] = mapped_column(Integer)
+    estimated_monthly_revenue_eur: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    revenue_potential_score: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2),
+        nullable=False,
+        default=Decimal("0.00"),
+    )
+    revenue_calculation_breakdown: Mapped[dict] = mapped_column(
+        JSONB, nullable=False, default=dict
+    )
     previous_score: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     score_delta: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
     tier: Mapped[str] = mapped_column(lead_tier_enum, nullable=False)
@@ -293,5 +308,35 @@ class IcpProfile(Base):
     description: Mapped[str | None] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     config: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PricingConfig(Base):
+    __tablename__ = "pricing_configs"
+    __table_args__ = {"schema": "intelligence"}
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    public_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        nullable=False,
+        server_default=text("gen_random_uuid()"),
+    )
+    config_key: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    display_name: Mapped[str] = mapped_column(Text, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    working_days_per_month: Mapped[int] = mapped_column(Integer, nullable=False, default=22)
+    pick_pack_fee_eur: Mapped[Decimal] = mapped_column(
+        Numeric(8, 2), nullable=False, default=Decimal("2.50")
+    )
+    monthly_storage_fee_eur: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2), nullable=False, default=Decimal("30.00")
+    )
+    monthly_base_fee_eur: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2), nullable=False, default=Decimal("0.00")
+    )
+    target_monthly_revenue_eur: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2), nullable=False, default=Decimal("2500.00")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

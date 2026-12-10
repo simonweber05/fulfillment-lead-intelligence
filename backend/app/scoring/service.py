@@ -5,13 +5,17 @@ import uuid
 from sqlalchemy.orm import Session
 
 from app.db.models.intelligence_models import LeadScore
+from app.extraction.fulfillment_extractor import _volume_to_range
 from app.scoring.engine import ScoringInput, evaluate_icp_score
 from app.scoring.export import LeadExportRow, serialize_leads_to_csv
 from app.scoring.icp_profile import IcpProfileService
 from app.scoring.repository import ScoringRepository
+from app.scoring.revenue import PricingConfigService, calculate_revenue_potential
 from app.scoring.schemas import (
     LeadListItemRead,
     LeadListResponse,
+    LeadQualificationResponse,
+    LeadQualificationUpdate,
     LeadScoreRead,
     LeadTier,
     ScoreReasonRead,
@@ -23,6 +27,7 @@ class LeadScoringService:
         self._db = db
         self._repo = ScoringRepository(db)
         self._icp_profiles = IcpProfileService(db)
+        self._pricing = PricingConfigService(db)
 
     @staticmethod
     def _to_score_read(
@@ -42,6 +47,10 @@ class LeadScoringService:
             confidence_score=lead_score.confidence_score,
             lead_type=lead_score.lead_type,  # type: ignore[arg-type]
             sales_recommendation=lead_score.sales_recommendation,
+            estimated_monthly_parcels=lead_score.estimated_monthly_parcels,
+            estimated_monthly_revenue_eur=lead_score.estimated_monthly_revenue_eur,
+            revenue_potential_score=lead_score.revenue_potential_score,
+            revenue_calculation_breakdown=dict(lead_score.revenue_calculation_breakdown or {}),
             previous_score=lead_score.previous_score,
             score_delta=lead_score.score_delta,
             tier=lead_score.tier,  # type: ignore[arg-type]
@@ -92,6 +101,16 @@ class LeadScoringService:
 
         active_profile_key, active_profile_config = self._icp_profiles.get_active_config()
         result = evaluate_icp_score(scoring_input, profile_config=active_profile_config)
+        pricing_cfg = self._pricing.ensure_active_config()
+        revenue = calculate_revenue_potential(
+            daily_parcel_volume=profile.daily_parcel_volume,
+            parcel_volume_range=profile.parcel_volume_range,
+            working_days_per_month=pricing_cfg.working_days_per_month,
+            pick_pack_fee_eur=pricing_cfg.pick_pack_fee_eur,
+            monthly_storage_fee_eur=pricing_cfg.monthly_storage_fee_eur,
+            monthly_base_fee_eur=pricing_cfg.monthly_base_fee_eur,
+            target_monthly_revenue_eur=pricing_cfg.target_monthly_revenue_eur,
+        )
         scored_at = datetime.now(timezone.utc)
 
         try:
@@ -102,6 +121,7 @@ class LeadScoringService:
                 result=result,
                 scored_at=scored_at,
                 icp_profile_key=active_profile_key,
+                revenue=revenue,
             )
             self._db.commit()
         except Exception:
@@ -109,6 +129,80 @@ class LeadScoringService:
             raise
 
         return self._to_score_read(lead_score, web_entity.public_id, profile.public_id)
+
+    def update_lead_qualification(
+        self,
+        web_entity_public_id: uuid.UUID,
+        payload: LeadQualificationUpdate,
+    ) -> LeadQualificationResponse:
+        web_entity, _domain, profile, _has_exclusion = self._repo.get_scoring_target(
+            web_entity_public_id
+        )
+        now = datetime.now(timezone.utc)
+
+        try:
+            if payload.sales_status is not None:
+                profile.sales_status = payload.sales_status
+                profile.sales_status_updated_at = now
+            if payload.next_action is not None:
+                profile.next_action = payload.next_action.strip() or None
+            if payload.internal_notes is not None:
+                profile.internal_notes = payload.internal_notes.strip() or None
+
+            if payload.overrides is not None:
+                override_updates = payload.overrides.model_dump(exclude_none=True)
+                merged_overrides = dict(profile.manual_overrides or {})
+                for key, val in override_updates.items():
+                    cleaned = val.strip() if isinstance(val, str) else val
+                    merged_overrides[key] = cleaned
+                    setattr(profile, key, cleaned)
+
+                if "fulfillment_status" in override_updates:
+                    profile.fulfillment_status_evidence_type = (
+                        "unknown"
+                        if override_updates["fulfillment_status"] == "unknown"
+                        else "verified"
+                    )
+
+                if "daily_parcel_volume" in override_updates:
+                    vol = int(override_updates["daily_parcel_volume"])
+                    if vol > 0:
+                        inferred_range = _volume_to_range(vol)
+                        profile.parcel_volume_range = inferred_range
+                        merged_overrides["parcel_volume_range"] = inferred_range
+                        profile.parcel_volume_evidence_type = "verified"
+                    else:
+                        profile.daily_parcel_volume = None
+                        merged_overrides.pop("daily_parcel_volume", None)
+                elif "parcel_volume_range" in override_updates:
+                    profile.parcel_volume_evidence_type = (
+                        "unknown"
+                        if override_updates["parcel_volume_range"] == "unknown"
+                        else "verified"
+                    )
+
+                merged_overrides["updated_at"] = now.isoformat()
+                profile.manual_overrides = merged_overrides
+
+            profile.updated_at = now
+            self._db.commit()
+            self._db.refresh(profile)
+        except Exception:
+            self._db.rollback()
+            raise
+
+        updated_score: LeadScoreRead | None = None
+        if payload.rescore:
+            updated_score = self.score_web_entity(web_entity_public_id)
+
+        return LeadQualificationResponse(
+            web_entity_public_id=web_entity.public_id,
+            sales_status=profile.sales_status,  # type: ignore[arg-type]
+            next_action=profile.next_action,
+            internal_notes=profile.internal_notes,
+            manual_overrides=dict(profile.manual_overrides or {}),
+            score=updated_score,
+        )
 
     def get_score(self, web_entity_public_id: uuid.UUID) -> LeadScoreRead:
         lead_score, entity_uuid, profile_uuid = self._repo.get_score_by_web_entity_public_id(
@@ -124,6 +218,7 @@ class LeadScoringService:
         platform: str | None = None,
         promoted_to_tier_a_only: bool = False,
         lead_type: str | None = None,
+        sales_status: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> LeadListResponse:
@@ -133,6 +228,7 @@ class LeadScoringService:
             platform=platform,
             promoted_to_tier_a_only=promoted_to_tier_a_only,
             lead_type=lead_type,
+            sales_status=sales_status,
             limit=limit,
             offset=offset,
         )
@@ -151,6 +247,8 @@ class LeadScoringService:
                 shipping_carriers=list(profile.shipping_carriers),
                 fulfillment_status=profile.fulfillment_status,
                 parcel_volume_range=profile.parcel_volume_range,
+                sales_status=profile.sales_status,  # type: ignore[arg-type]
+                next_action=profile.next_action,
                 scoring_version=score.scoring_version,
                 icp_profile_key=score.icp_profile_key,
                 total_score=score.total_score,
@@ -159,6 +257,9 @@ class LeadScoringService:
                 confidence_score=score.confidence_score,
                 lead_type=score.lead_type,  # type: ignore[arg-type]
                 sales_recommendation=score.sales_recommendation,
+                estimated_monthly_parcels=score.estimated_monthly_parcels,
+                estimated_monthly_revenue_eur=score.estimated_monthly_revenue_eur,
+                revenue_potential_score=score.revenue_potential_score,
                 previous_score=score.previous_score,
                 score_delta=score.score_delta,
                 tier=score.tier,  # type: ignore[arg-type]

@@ -644,6 +644,112 @@
       border-radius: 5px;
       word-break: break-word;
     }
+
+    .score-trio {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .score-pill-card {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      text-align: center;
+    }
+
+    .score-pill-card .label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .score-pill-card .val {
+      font-size: 1.35rem;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+
+    .rev-box {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 0.85rem;
+    }
+
+    .rev-box .rev-amount {
+      font-size: 1.3rem;
+      font-weight: 800;
+      color: var(--success-text);
+    }
+
+    .qual-form {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .qual-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .qual-form label {
+      display: block;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+
+    .qual-form input,
+    .qual-form select,
+    .qual-form textarea {
+      width: 100%;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.84rem;
+      font-family: inherit;
+      background: #fff;
+    }
+
+    .uwg-note {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #92400e;
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 0.78rem;
+      margin-top: 8px;
+    }
+
+    .pricing-panel {
+      display: none;
+      margin-top: 12px;
+      margin-bottom: 14px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    .pricing-panel.open { display: block; }
+
+    .ev-badge-verified { background: var(--success-bg); color: var(--success-text); }
+    .ev-badge-inferred { background: var(--info-bg); color: var(--info-text); }
+    .ev-badge-estimated { background: var(--warn-bg); color: var(--warn-text); }
+    .ev-badge-unknown { background: var(--neutral-bg); color: var(--neutral-text); }
   </style>
 </head>
 <body>
@@ -719,6 +825,9 @@
             </div>
           </div>
           <div class="controls-row">
+            <button type="button" class="btn btn-secondary" id="btn-toggle-pricing">
+              Preismodell (€)
+            </button>
             <button type="button" class="btn btn-secondary" id="btn-go-discovery">
               + Neue Shop-Suche starten
             </button>
@@ -728,6 +837,38 @@
             <a id="btn-export-csv" class="btn btn-primary" href="/api/v1/scoring/leads/export">
               qualified_leads.csv
             </a>
+          </div>
+        </div>
+
+        <div id="pricing-panel" class="pricing-panel">
+          <div class="panel-header" style="margin-bottom: 8px;">
+            <strong>Preismodell für Umsatzpotenzial-Berechnung</strong>
+            <span class="muted">Modellrechnung ohne Porto &amp; Zusatzleistungen</span>
+          </div>
+          <div class="controls-row">
+            <div class="field">
+              <label for="cfg-working-days">Arbeitstage / Monat</label>
+              <input type="number" id="cfg-working-days" min="1" max="31" value="22" style="width:110px;" />
+            </div>
+            <div class="field">
+              <label for="cfg-pick-pack">Pick &amp; Pack (€)</label>
+              <input type="number" id="cfg-pick-pack" step="0.10" min="0" value="2.50" style="width:115px;" />
+            </div>
+            <div class="field">
+              <label for="cfg-storage">Lagerung / Monat (€)</label>
+              <input type="number" id="cfg-storage" step="1" min="0" value="30.00" style="width:130px;" />
+            </div>
+            <div class="field">
+              <label for="cfg-base-fee">Grundgebühr / Monat (€)</label>
+              <input type="number" id="cfg-base-fee" step="1" min="0" value="0.00" style="width:140px;" />
+            </div>
+            <div class="field">
+              <label for="cfg-target-rev">Zielumsatz (100 Pkt., €)</label>
+              <input type="number" id="cfg-target-rev" step="50" min="100" value="2500.00" style="width:155px;" />
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-save-pricing" style="align-self:flex-end;">
+              Preise speichern
+            </button>
           </div>
         </div>
 
@@ -741,6 +882,29 @@
               <option value="C">Tier C (&ge; 40)</option>
               <option value="D">Tier D (&lt; 40)</option>
               <option value="disqualified">Disqualified</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filter-lead-type">Lead-Typ</label>
+            <select id="filter-lead-type">
+              <option value="">Alle Typen</option>
+              <option value="new_fulfillment">New Fulfillment</option>
+              <option value="fulfillment_switch">Fulfillment Switch</option>
+              <option value="unknown">Unbekannt</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filter-sales-status">Vertriebsstatus</label>
+            <select id="filter-sales-status">
+              <option value="">Alle Status</option>
+              <option value="new">Neu</option>
+              <option value="review">Zu prüfen</option>
+              <option value="contacted">Kontaktiert</option>
+              <option value="interested">Interessiert</option>
+              <option value="qualified">Qualifiziert</option>
+              <option value="disqualified">Ausgeschlossen</option>
+              <option value="won">Gewonnen</option>
+              <option value="lost">Verloren</option>
             </select>
           </div>
           <div class="field">
@@ -768,12 +932,12 @@
           <table>
             <thead>
               <tr>
-                <th>Tier</th>
-                <th>Score</th>
+                <th>Tier &amp; Status</th>
+                <th>Fit / Intent / Conf.</th>
                 <th>Domain &amp; Unternehmen</th>
-                <th>Plattform</th>
+                <th>Plattform &amp; Typ</th>
                 <th>Standort</th>
-                <th>Carrier</th>
+                <th>Umsatzpotenzial</th>
                 <th>Kontakt</th>
                 <th>Aktionen</th>
               </tr>
@@ -955,13 +1119,54 @@
   </div>
 
   <script>
-    const DIMENSION_MAX = {
-      shop_fit: 25,
-      platform_fit: 20,
-      geo_legal_fit: 20,
-      fulfillment_need: 25,
-      reachability_data_quality: 10,
+    const DIMENSION_META = {
+      outsourcing_potential: { label: "Outsourcing-Potenzial", max: 30 },
+      shipping_volume: { label: "Versandvolumen", max: 25 },
+      product_storage_fit: { label: "Produkt- & Lagerfähigkeit", max: 15 },
+      geographic_fit: { label: "Geografische Eignung", max: 15 },
+      growth_potential: { label: "Wachstumspotenzial", max: 10 },
+      decision_maker_reachability: { label: "Entscheider-Erreichbarkeit", max: 5 },
+      shop_fit: { label: "Shop-Fit (v1)", max: 25 },
+      platform_fit: { label: "Plattform-Fit (v1)", max: 20 },
+      geo_legal_fit: { label: "Geo/Legal-Fit (v1)", max: 20 },
+      fulfillment_need: { label: "Fulfillment-Bedarf (v1)", max: 25 },
+      reachability_data_quality: { label: "Erreichbarkeit (v1)", max: 10 },
     };
+
+    const SALES_STATUS_LABELS = {
+      new: "Neu",
+      review: "Zu prüfen",
+      contacted: "Kontaktiert",
+      interested: "Interessiert",
+      qualified: "Qualifiziert",
+      disqualified: "Ausgeschlossen",
+      won: "Gewonnen",
+      lost: "Verloren",
+    };
+
+    const LEAD_TYPE_LABELS = {
+      new_fulfillment: "New Fulfillment",
+      fulfillment_switch: "Fulfillment Switch",
+      unknown: "Unbekannt",
+    };
+
+    const EVIDENCE_TYPE_LABELS = {
+      verified: "Belegt",
+      inferred: "Abgeleitet",
+      estimated: "Geschätzt",
+      unknown: "Unbekannt",
+    };
+
+    function formatEur(val) {
+      if (val === null || val === undefined || val === "") return "–";
+      return `${Number(val).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+    }
+
+    function evBadge(evType) {
+      const key = evType || "unknown";
+      const label = EVIDENCE_TYPE_LABELS[key] || key;
+      return `<span class="badge ev-badge-${escapeHtml(key)}">${escapeHtml(label)}</span>`;
+    }
 
     const PRESET_CATEGORIES = [
       "Naturkosmetik",
@@ -1202,11 +1407,15 @@
       updateExportLink();
       const params = new URLSearchParams();
       const tier = document.getElementById("filter-tier").value;
+      const leadType = document.getElementById("filter-lead-type").value;
+      const salesStatus = document.getElementById("filter-sales-status").value;
       const platform = document.getElementById("filter-platform").value.trim();
       const qualifiedOnly = document.getElementById("filter-qualified").checked;
       const promotedOnly = document.getElementById("filter-promoted").checked;
 
       if (tier) params.set("tier", tier);
+      if (leadType) params.set("lead_type", leadType);
+      if (salesStatus) params.set("sales_status", salesStatus);
       if (platform) params.set("platform", platform);
       if (qualifiedOnly) params.set("qualified_only", "true");
       if (promotedOnly) params.set("promoted_to_tier_a_only", "true");
@@ -1224,29 +1433,44 @@
       tbody.innerHTML = data.items
         .map((lead) => {
           const loc = [lead.postal_code, lead.city].filter(Boolean).join(" ") || "–";
-          const carriers = (lead.shipping_carriers || []).join(", ") || "–";
           const email = (lead.contact_emails && lead.contact_emails[0]) || "–";
           let deltaHtml = "";
           if (lead.score_delta !== null && lead.score_delta !== undefined) {
             const d = Number(lead.score_delta);
-            if (d > 0) deltaHtml = `<div class="delta-pos">+${d.toFixed(1)}</div>`;
-            else if (d < 0) deltaHtml = `<div class="delta-neg">${d.toFixed(1)}</div>`;
+            if (d > 0) deltaHtml = ` <span class="delta-pos">+${d.toFixed(1)}</span>`;
+            else if (d < 0) deltaHtml = ` <span class="delta-neg">${d.toFixed(1)}</span>`;
           }
           const promotedBadge = lead.promoted_to_tier_a
             ? ' <span class="badge tier-A">NEU A</span>'
             : "";
+          const statusLabel = SALES_STATUS_LABELS[lead.sales_status] || lead.sales_status || "Neu";
+          const typeLabel = LEAD_TYPE_LABELS[lead.lead_type] || "Unbekannt";
+          const revText =
+            lead.estimated_monthly_revenue_eur !== null &&
+            lead.estimated_monthly_revenue_eur !== undefined
+              ? `<strong>${escapeHtml(formatEur(lead.estimated_monthly_revenue_eur))}/Mon.</strong><div class="muted">${escapeHtml(lead.estimated_monthly_parcels || 0)} Pak./Mon.</div>`
+              : `<span class="muted">Volumen unbekannt</span>`;
 
           return `
             <tr>
-              <td><span class="badge tier-${escapeHtml(lead.tier)}">${escapeHtml(lead.tier)}</span>${promotedBadge}</td>
-              <td><strong>${escapeHtml(Number(lead.total_score).toFixed(2))}</strong>${deltaHtml}</td>
+              <td>
+                <div><span class="badge tier-${escapeHtml(lead.tier)}">${escapeHtml(lead.tier)}</span>${promotedBadge}</div>
+                <div class="muted" style="margin-top:4px;">${escapeHtml(statusLabel)}</div>
+              </td>
+              <td>
+                <div><strong>${escapeHtml(Number(lead.total_score).toFixed(1))}</strong>${deltaHtml}</div>
+                <div class="muted">Fit ${Number(lead.fit_score || 0).toFixed(0)} · Int ${Number(lead.intent_score || 0).toFixed(0)} · Conf ${Number(lead.confidence_score || 0).toFixed(0)}</div>
+              </td>
               <td>
                 <div><strong>${escapeHtml(lead.registrable_domain)}</strong></div>
                 <div class="muted">${escapeHtml(lead.legal_name || "Unbekannte Firma")}</div>
               </td>
-              <td>${escapeHtml(lead.detected_platform || "unbekannt")}</td>
+              <td>
+                <div>${escapeHtml(lead.detected_platform || "unbekannt")}</div>
+                <div class="muted">${escapeHtml(typeLabel)}</div>
+              </td>
               <td>${escapeHtml(loc)}</td>
-              <td>${escapeHtml(carriers)}</td>
+              <td>${revText}</td>
               <td>${escapeHtml(email)}</td>
               <td class="actions-cell">
                 <button type="button" class="btn btn-secondary btn-sm btn-inspect"
@@ -1312,15 +1536,16 @@
           fetchJson(`/api/v1/extraction/entities/${entityId}/profile`),
         ]);
 
-        const dimBars = Object.entries(DIMENSION_MAX)
-          .map(([key, maxVal]) => {
-            const val = Number((score.dimension_scores || {})[key] || 0);
-            const pct = Math.max(0, Math.min(100, (val / maxVal) * 100));
+        const dimBars = Object.entries(score.dimension_scores || {})
+          .map(([key, rawVal]) => {
+            const meta = DIMENSION_META[key] || { label: key, max: 30 };
+            const val = Number(rawVal || 0);
+            const pct = Math.max(0, Math.min(100, (val / meta.max) * 100));
             return `
               <div class="dim-row">
-                <span>${escapeHtml(key)}</span>
+                <span>${escapeHtml(meta.label)}</span>
                 <div class="dim-bar-track"><div class="dim-bar-fill" style="width:${pct}%"></div></div>
-                <strong>${val.toFixed(1)} / ${maxVal}</strong>
+                <strong>${val.toFixed(1)} / ${meta.max}</strong>
               </div>
             `;
           })
@@ -1330,7 +1555,7 @@
           .map(
             (r) => `
               <li class="reason-item">
-                <div><strong>[${escapeHtml(r.dimension)}]</strong> ${escapeHtml(r.reason)}</div>
+                <div><strong>[${escapeHtml((DIMENSION_META[r.dimension] || {}).label || r.dimension)}]</strong> ${escapeHtml(r.reason)}</div>
                 <strong>${r.points >= 0 ? "+" : ""}${Number(r.points).toFixed(1)}</strong>
               </li>
             `
@@ -1342,11 +1567,41 @@
             ? `<div class="toast visible error">Disqualifiziert: ${escapeHtml(score.disqualification_reasons.join(", "))}</div>`
             : "";
 
+        const revHtml =
+          score.estimated_monthly_revenue_eur !== null &&
+          score.estimated_monthly_revenue_eur !== undefined
+            ? `
+              <div class="rev-box">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <div>
+                    <div class="muted">Geschätzter monatlicher Serviceumsatz</div>
+                    <div class="rev-amount">${escapeHtml(formatEur(score.estimated_monthly_revenue_eur))} / Monat</div>
+                  </div>
+                  <span class="badge tier-A">Revenue-Score ${Number(score.revenue_potential_score || 0).toFixed(0)}/100</span>
+                </div>
+                <div class="muted" style="margin-top:4px;">
+                  ${escapeHtml(score.estimated_monthly_parcels || 0)} Sendungen/Monat (${escapeHtml((score.revenue_calculation_breakdown || {}).daily_parcels || "–")}/Tag × ${escapeHtml((score.revenue_calculation_breakdown || {}).working_days_per_month || 22)} Tage) · Modellrechnung ohne Porto &amp; Zusatzleistungen.
+                </div>
+              </div>
+            `
+            : `
+              <div class="info-callout" style="margin-bottom:0;">
+                <strong>Umsatzpotenzial noch nicht berechenbar:</strong> Trage unten manuell die geschätzten Pakete/Tag oder einen Volumen-Korridor ein, um den monatlichen Serviceumsatz zu berechnen.
+              </div>
+            `;
+
+        const growthHtml = (profile.growth_signals || []).length
+          ? (profile.growth_signals || [])
+              .map((g) => `<span class="badge tier-B" style="margin-right:4px;">${escapeHtml(g.label || g.key)}</span>`)
+              .join("")
+          : '<span class="muted">Keine erkannt</span>';
+
         const evidencesHtml = (profile.evidences || [])
           .map(
             (ev) => `
               <div class="evidence-card">
                 <div>
+                  ${evBadge(ev.evidence_type)}
                   <span class="badge tier-B">${escapeHtml(ev.signal_category)}</span>
                   <strong>${escapeHtml(ev.signal_key)}</strong>: ${escapeHtml(ev.signal_value)}
                   <span class="muted">(${escapeHtml(ev.confidence)})</span>
@@ -1361,16 +1616,92 @@
           )
           .join("");
 
+        const statusOptions = Object.entries(SALES_STATUS_LABELS)
+          .map(
+            ([val, lbl]) =>
+              `<option value="${val}" ${profile.sales_status === val ? "selected" : ""}>${escapeHtml(lbl)}</option>`
+          )
+          .join("");
+
         content.innerHTML = `
           ${disqHtml}
           <div>
-            <h3>ICP-Score: <span class="badge tier-${escapeHtml(score.tier)}">Tier ${escapeHtml(score.tier)}</span> (${escapeHtml(Number(score.total_score).toFixed(2))} / 100)</h3>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <h3 style="margin:0;">Priorität <span class="badge tier-${escapeHtml(score.tier)}">Tier ${escapeHtml(score.tier)}</span> · ${escapeHtml(Number(score.total_score).toFixed(1))} / 100</h3>
+              <span class="badge tier-B">${escapeHtml(LEAD_TYPE_LABELS[score.lead_type] || "Unbekannt")}</span>
+            </div>
+            <div class="score-trio">
+              <div class="score-pill-card"><div class="label">Fit-Score</div><div class="val">${Number(score.fit_score || 0).toFixed(0)}</div></div>
+              <div class="score-pill-card"><div class="label">Intent-Score</div><div class="val">${Number(score.intent_score || 0).toFixed(0)}</div></div>
+              <div class="score-pill-card"><div class="label">Confidence</div><div class="val">${Number(score.confidence_score || 0).toFixed(0)}</div></div>
+            </div>
+            ${score.sales_recommendation ? `<div class="info-callout" style="margin-bottom:12px;"><strong>Vertriebsempfehlung:</strong> ${escapeHtml(score.sales_recommendation)}</div>` : ""}
             ${dimBars}
           </div>
+
           <div>
-            <h3>Begründungen (${(score.score_reasons || []).length})</h3>
-            <ul class="reason-list">${reasonsHtml || '<li class="muted">Keine Begründungen.</li>'}</ul>
+            <h3>Wirtschaftlichkeit</h3>
+            ${revHtml}
           </div>
+
+          <div>
+            <h3>Vertriebs-Qualifizierung &amp; Manuelle Korrektur</h3>
+            <form id="qual-form" class="qual-form">
+              <div class="qual-grid">
+                <div>
+                  <label for="q-sales-status">Vertriebsstatus</label>
+                  <select id="q-sales-status">${statusOptions}</select>
+                </div>
+                <div>
+                  <label for="q-next-action">Nächste Aktion</label>
+                  <input type="text" id="q-next-action" value="${escapeHtml(profile.next_action || "")}" placeholder="z. B. Versandvolumen telefonisch prüfen" />
+                </div>
+                <div>
+                  <label for="q-fulfillment-status">Fulfillment-Status (Korrektur)</label>
+                  <select id="q-fulfillment-status">
+                    <option value="unknown" ${profile.fulfillment_status === "unknown" ? "selected" : ""}>Unbekannt</option>
+                    <option value="self_fulfilled" ${profile.fulfillment_status === "self_fulfilled" ? "selected" : ""}>Eigenabwicklung (self_fulfilled)</option>
+                    <option value="mixed" ${profile.fulfillment_status === "mixed" ? "selected" : ""}>Mischform (mixed)</option>
+                    <option value="3pl" ${profile.fulfillment_status === "3pl" ? "selected" : ""}>Externer 3PL-Partner (3pl)</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="q-daily-parcels">Pakete / Tag (exakt, optional)</label>
+                  <input type="number" id="q-daily-parcels" min="0" max="100000" value="${profile.daily_parcel_volume !== null && profile.daily_parcel_volume !== undefined ? escapeHtml(profile.daily_parcel_volume) : ""}" placeholder="z. B. 40" />
+                </div>
+                <div>
+                  <label for="q-volume-range">Volumen-Korridor</label>
+                  <select id="q-volume-range">
+                    <option value="unknown" ${profile.parcel_volume_range === "unknown" ? "selected" : ""}>Unbekannt</option>
+                    <option value="0-10" ${profile.parcel_volume_range === "0-10" ? "selected" : ""}>0–10 / Tag</option>
+                    <option value="10-25" ${profile.parcel_volume_range === "10-25" ? "selected" : ""}>10–25 / Tag</option>
+                    <option value="25-50" ${profile.parcel_volume_range === "25-50" ? "selected" : ""}>25–50 / Tag</option>
+                    <option value="50-100" ${profile.parcel_volume_range === "50-100" ? "selected" : ""}>50–100 / Tag</option>
+                    <option value="100+" ${profile.parcel_volume_range === "100+" ? "selected" : ""}>100+ / Tag</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="q-warehouse-type">Lagertyp</label>
+                  <select id="q-warehouse-type">
+                    <option value="unknown" ${profile.warehouse_type === "unknown" ? "selected" : ""}>Unbekannt</option>
+                    <option value="home" ${profile.warehouse_type === "home" ? "selected" : ""}>Home / Atelier</option>
+                    <option value="own_warehouse" ${profile.warehouse_type === "own_warehouse" ? "selected" : ""}>Eigenes Lager</option>
+                    <option value="external" ${profile.warehouse_type === "external" ? "selected" : ""}>Externes Lager / 3PL</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label for="q-notes">Interne Notizen</label>
+                <textarea id="q-notes" rows="3" placeholder="Gesprächsnotizen, Versandbesonderheiten, Retourenquote…">${escapeHtml(profile.internal_notes || "")}</textarea>
+              </div>
+              <div style="display:flex;justify-content:flex-end;">
+                <button type="submit" class="btn btn-primary" id="btn-save-qual">
+                  Speichern &amp; Neu bewerten
+                </button>
+              </div>
+            </form>
+          </div>
+
           <div>
             <h3>Unternehmens- &amp; Fulfillment-Profil</h3>
             <div class="meta-grid">
@@ -1380,18 +1711,65 @@
               <div><strong>Register:</strong> ${escapeHtml([profile.registration_court, profile.registration_number].filter(Boolean).join(", ") || "–")}</div>
               <div><strong>Adresse:</strong> ${escapeHtml([profile.postal_code, profile.city, profile.country_code].filter(Boolean).join(" ") || "–")}</div>
               <div><strong>SKU-Bucket:</strong> ${escapeHtml(profile.estimated_sku_bucket || "unknown")}</div>
+              <div><strong>Fulfillment-Status:</strong> ${escapeHtml(profile.fulfillment_status || "unknown")} ${evBadge(profile.fulfillment_status_evidence_type)}</div>
+              <div><strong>Versandvolumen:</strong> ${escapeHtml(profile.daily_parcel_volume ? `${profile.daily_parcel_volume}/Tag` : (profile.parcel_volume_range || "unknown"))} ${evBadge(profile.parcel_volume_evidence_type)}</div>
+              <div><strong>Lagertyp / Retouren:</strong> ${escapeHtml(profile.warehouse_type || "unknown")} / ${escapeHtml(profile.return_process || "unknown")}</div>
+              <div><strong>Carrier:</strong> ${escapeHtml((profile.shipping_carriers || []).join(", ") || "–")}</div>
+              <div><strong>Marktplätze:</strong> ${escapeHtml((profile.marketplaces || []).join(", ") || "–")}</div>
+              <div><strong>Entscheider:</strong> ${escapeHtml((profile.decision_makers || []).map((d) => `${d.name} (${d.role})`).join(", ") || "–")}</div>
               <div><strong>E-Mails:</strong> ${escapeHtml((profile.contact_emails || []).join(", ") || "–")}</div>
               <div><strong>Telefon:</strong> ${escapeHtml((profile.contact_phones || []).join(", ") || "–")}</div>
-              <div><strong>Entscheider:</strong> ${escapeHtml((profile.decision_makers || []).map((d) => `${d.name} (${d.role})`).join(", ") || "–")}</div>
-              <div><strong>Carrier:</strong> ${escapeHtml((profile.shipping_carriers || []).join(", ") || "–")}</div>
-              <div style="grid-column: 1 / -1;"><strong>Fulfillment-Signale:</strong> ${escapeHtml(JSON.stringify(profile.fulfillment_signals || {}))}</div>
+              <div style="grid-column: 1 / -1;"><strong>Wachstumssignale:</strong> ${growthHtml}</div>
+            </div>
+            <div class="uwg-note">
+              <strong>Rechtlicher Hinweis (§ 7 UWG):</strong> Eine Impressums-E-Mail berechtigt nicht automatisch zum Versand von Werbe-E-Mails ohne vorherige Einwilligung. Bitte Recherche, Qualifizierung und zulässige B2B-Kontaktaufnahme (z. B. mutmaßliche Einwilligung bei Telefonansprache) sauber trennen.
             </div>
           </div>
+
+          <div>
+            <h3>Score-Begründungen (${(score.score_reasons || []).length})</h3>
+            <ul class="reason-list">${reasonsHtml || '<li class="muted">Keine Begründungen.</li>'}</ul>
+          </div>
+
           <div>
             <h3>Extraktions-Evidenzen (${(profile.evidences || []).length})</h3>
             ${evidencesHtml || '<p class="muted">Keine Evidenzen vorhanden.</p>'}
           </div>
         `;
+
+        document.getElementById("qual-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const btn = document.getElementById("btn-save-qual");
+          btn.disabled = true;
+          try {
+            const rawParcels = document.getElementById("q-daily-parcels").value.trim();
+            const overrides = {
+              fulfillment_status: document.getElementById("q-fulfillment-status").value,
+              parcel_volume_range: document.getElementById("q-volume-range").value,
+              warehouse_type: document.getElementById("q-warehouse-type").value,
+            };
+            if (rawParcels !== "") {
+              overrides.daily_parcel_volume = Number(rawParcels);
+            }
+            await fetchJson(`/api/v1/scoring/entities/${entityId}/qualification`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                sales_status: document.getElementById("q-sales-status").value,
+                next_action: document.getElementById("q-next-action").value,
+                internal_notes: document.getElementById("q-notes").value,
+                overrides,
+                rescore: true,
+              }),
+            });
+            showToast(`Qualifizierung für ${domainName} gespeichert und neu bewertet.`);
+            await inspectLead(entityId, domainName);
+            await refreshAll();
+          } catch (err) {
+            showToast(`Speichern fehlgeschlagen: ${err.message}`, "error");
+            btn.disabled = false;
+          }
+        });
       } catch (err) {
         content.innerHTML = `<div class="toast visible error">Fehler beim Laden: ${escapeHtml(err.message)}</div>`;
       }
@@ -1515,8 +1893,48 @@
       }
     });
 
+    async function loadPricingConfig() {
+      try {
+        const cfg = await fetchJson("/api/v1/scoring/pricing-config");
+        document.getElementById("cfg-working-days").value = cfg.working_days_per_month;
+        document.getElementById("cfg-pick-pack").value = Number(cfg.pick_pack_fee_eur).toFixed(2);
+        document.getElementById("cfg-storage").value = Number(cfg.monthly_storage_fee_eur).toFixed(2);
+        document.getElementById("cfg-base-fee").value = Number(cfg.monthly_base_fee_eur).toFixed(2);
+        document.getElementById("cfg-target-rev").value = Number(cfg.target_monthly_revenue_eur).toFixed(2);
+      } catch (_err) {
+        // Optional beim Start
+      }
+    }
+
+    document.getElementById("btn-toggle-pricing").addEventListener("click", () => {
+      const panel = document.getElementById("pricing-panel");
+      panel.classList.toggle("open");
+      if (panel.classList.contains("open")) loadPricingConfig();
+    });
+
+    document.getElementById("btn-save-pricing").addEventListener("click", async () => {
+      try {
+        await fetchJson("/api/v1/scoring/pricing-config", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            working_days_per_month: Number(document.getElementById("cfg-working-days").value),
+            pick_pack_fee_eur: Number(document.getElementById("cfg-pick-pack").value),
+            monthly_storage_fee_eur: Number(document.getElementById("cfg-storage").value),
+            monthly_base_fee_eur: Number(document.getElementById("cfg-base-fee").value),
+            target_monthly_revenue_eur: Number(document.getElementById("cfg-target-rev").value),
+          }),
+        });
+        showToast("Preismodell gespeichert. Neue Bewertungen nutzen sofort die aktualisierten Preise.");
+      } catch (err) {
+        showToast(`Preismodell-Fehler: ${err.message}`, "error");
+      }
+    });
+
     // Leads filters & actions
     document.getElementById("filter-tier").addEventListener("change", loadLeads);
+    document.getElementById("filter-lead-type").addEventListener("change", loadLeads);
+    document.getElementById("filter-sales-status").addEventListener("change", loadLeads);
     document.getElementById("filter-qualified").addEventListener("change", loadLeads);
     document.getElementById("filter-promoted").addEventListener("change", loadLeads);
     document.getElementById("export-delimiter").addEventListener("change", updateExportLink);

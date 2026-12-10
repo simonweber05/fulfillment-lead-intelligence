@@ -9,6 +9,7 @@ from app.db.models.discovery_models import DiscoveryQuery
 from app.db.models.intelligence_models import EntityProfile, LeadScore
 from app.db.models.registry_models import Domain, DomainDiscovery, DomainExclusion, WebEntity
 from app.scoring.engine import ScoringResult
+from app.scoring.revenue import RevenueEstimate
 
 
 class ScoringTargetNotFoundError(LookupError):
@@ -72,12 +73,18 @@ class ScoringRepository:
         result: ScoringResult,
         scored_at: datetime,
         icp_profile_key: str | None = None,
+        revenue: RevenueEstimate | None = None,
     ) -> LeadScore:
         existing_stmt = select(LeadScore).where(
             LeadScore.web_entity_id == web_entity.id
         )
         lead_score = self._db.execute(existing_stmt).scalar_one_or_none()
         was_qualified_before = bool(lead_score.is_qualified_lead) if lead_score is not None else False
+
+        est_parcels = revenue.estimated_monthly_parcels if revenue is not None else None
+        est_revenue = revenue.estimated_monthly_revenue_eur if revenue is not None else None
+        rev_score = revenue.revenue_potential_score if revenue is not None else Decimal("0.00")
+        rev_breakdown = dict(revenue.breakdown) if revenue is not None else {}
 
         if lead_score is None:
             lead_score = LeadScore(
@@ -92,6 +99,10 @@ class ScoringRepository:
                 confidence_score=result.confidence_score,
                 lead_type=result.lead_type,
                 sales_recommendation=result.sales_recommendation,
+                estimated_monthly_parcels=est_parcels,
+                estimated_monthly_revenue_eur=est_revenue,
+                revenue_potential_score=rev_score,
+                revenue_calculation_breakdown=rev_breakdown,
                 previous_score=None,
                 score_delta=None,
                 tier=result.tier,
@@ -123,6 +134,10 @@ class ScoringRepository:
             lead_score.confidence_score = result.confidence_score
             lead_score.lead_type = result.lead_type
             lead_score.sales_recommendation = result.sales_recommendation
+            lead_score.estimated_monthly_parcels = est_parcels
+            lead_score.estimated_monthly_revenue_eur = est_revenue
+            lead_score.revenue_potential_score = rev_score
+            lead_score.revenue_calculation_breakdown = rev_breakdown
             lead_score.previous_tier = prev_tier
             lead_score.tier = result.tier
             lead_score.promoted_to_tier_a = promoted
@@ -189,6 +204,7 @@ class ScoringRepository:
         platform: str | None = None,
         promoted_to_tier_a_only: bool = False,
         lead_type: str | None = None,
+        sales_status: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[tuple[LeadScore, WebEntity, Domain, EntityProfile]], int]:
@@ -203,6 +219,8 @@ class ScoringRepository:
             filters.append(LeadScore.promoted_to_tier_a.is_(True))
         if lead_type is not None:
             filters.append(LeadScore.lead_type == lead_type)
+        if sales_status is not None:
+            filters.append(EntityProfile.sales_status == sales_status)
 
         count_stmt = (
             select(func.count(LeadScore.id))

@@ -6,6 +6,7 @@ from app.db.models.intelligence_models import (
     ExtractionEvidence,
     IcpProfile,
     LeadScore,
+    PricingConfig,
 )
 from app.db.models.registry_models import (
     DiscoveryProvider,
@@ -31,5 +32,6 @@ __all__ = [
     "FetchedPage",
     "IcpProfile",
     "LeadScore",
+    "PricingConfig",
     "WebEntity",
 ]

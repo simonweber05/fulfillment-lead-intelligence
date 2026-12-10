@@ -63,6 +63,11 @@ class EntityExtractionService:
                 GrowthSignalRead.model_validate(gs) for gs in (profile.growth_signals or [])
             ],
             estimated_sku_bucket=profile.estimated_sku_bucket,
+            manual_overrides=dict(profile.manual_overrides or {}),
+            sales_status=profile.sales_status,
+            next_action=profile.next_action,
+            internal_notes=profile.internal_notes,
+            sales_status_updated_at=profile.sales_status_updated_at,
             extracted_at=profile.extracted_at,
             evidences=[ExtractionEvidenceRead.model_validate(ev) for ev in profile.evidences],
         )

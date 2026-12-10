@@ -8,6 +8,7 @@ from app.api.deps import (
     get_icp_profile_service,
     get_job_queue,
     get_lead_scoring_service,
+    get_pricing_config_service,
 )
 from app.core.config import settings
 from app.scoring.icp_profile import (
@@ -22,11 +23,19 @@ from app.scoring.repository import (
     MissingEntityProfileError,
     ScoringTargetNotFoundError,
 )
+from app.scoring.revenue import (
+    PricingConfigRead,
+    PricingConfigService,
+    PricingConfigUpdate,
+)
 from app.scoring.schemas import (
     LeadListResponse,
+    LeadQualificationResponse,
+    LeadQualificationUpdate,
     LeadScoreRead,
     LeadTier,
     LeadTypeLiteral,
+    SalesStatusLiteral,
 )
 from app.scoring.service import LeadScoringService
 from app.workers.queue import JobRecord, RedisJobQueue
@@ -69,6 +78,7 @@ def list_scored_leads(
     platform: str | None = Query(default=None, min_length=1, max_length=64),
     promoted_to_tier_a_only: bool = Query(default=False),
     lead_type: LeadTypeLiteral | None = Query(default=None),
+    sales_status: SalesStatusLiteral | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     service: LeadScoringService = Depends(get_lead_scoring_service),
@@ -79,6 +89,7 @@ def list_scored_leads(
         platform=platform,
         promoted_to_tier_a_only=promoted_to_tier_a_only,
         lead_type=lead_type,
+        sales_status=sales_status,
         limit=limit,
         offset=offset,
     )
@@ -129,6 +140,41 @@ def get_entity_score(
         return service.get_score(public_id)
     except ScoringTargetNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.patch(
+    "/entities/{public_id}/qualification",
+    response_model=LeadQualificationResponse,
+)
+def update_entity_qualification(
+    public_id: uuid.UUID,
+    payload: LeadQualificationUpdate,
+    service: LeadScoringService = Depends(get_lead_scoring_service),
+) -> LeadQualificationResponse:
+    try:
+        return service.update_lead_qualification(public_id, payload)
+    except ScoringTargetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except MissingEntityProfileError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get("/pricing-config", response_model=PricingConfigRead)
+def get_pricing_config(
+    service: PricingConfigService = Depends(get_pricing_config_service),
+) -> PricingConfigRead:
+    return service.get_active_config()
+
+
+@router.put("/pricing-config", response_model=PricingConfigRead)
+def update_pricing_config(
+    payload: PricingConfigUpdate,
+    service: PricingConfigService = Depends(get_pricing_config_service),
+) -> PricingConfigRead:
+    return service.update_active_config(payload)
 
 
 @router.get("/icp-profiles", response_model=list[IcpProfileRead])

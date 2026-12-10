@@ -66,5 +66,10 @@ class EntityProfileRead(BaseModel):
     marketplaces: list[str] = Field(default_factory=list)
     growth_signals: list[GrowthSignalRead] = Field(default_factory=list)
     estimated_sku_bucket: str
+    manual_overrides: dict[str, object] = Field(default_factory=dict)
+    sales_status: str = "new"
+    next_action: str | None = None
+    internal_notes: str | None = None
+    sales_status_updated_at: datetime | None = None
     extracted_at: datetime
     evidences: list[ExtractionEvidenceRead] = Field(default_factory=list)
