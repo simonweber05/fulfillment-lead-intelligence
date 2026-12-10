@@ -250,7 +250,7 @@ class LeadScoringService:
             score=updated_score,
         )
 
-    def rescore_all_leads(self, *, limit: int = 2000) -> dict[str, object]:
+    def rescore_all_leads(self, *, limit: int | None = None) -> dict[str, object]:
         """
         Bewertet alle vorhandenen EntityProfiles mit dem aktuell aktiven ICP-Profil
         und Preismodell neu (ohne neue Crawls/Extraktionen).
@@ -357,6 +357,7 @@ class LeadScoringService:
         monthly_order_range: str | None = None,
         sku_filter: str | None = None,
         min_monthly_revenue_eur: float | None = None,
+        sort_by: str = "score_desc",
         limit: int = 50,
         offset: int = 0,
     ) -> LeadListResponse:
@@ -370,6 +371,7 @@ class LeadScoringService:
             monthly_order_range=monthly_order_range,
             sku_filter=sku_filter,
             min_monthly_revenue_eur=min_monthly_revenue_eur,  # type: ignore[arg-type]
+            sort_by=sort_by,
             limit=limit,
             offset=offset,
         )

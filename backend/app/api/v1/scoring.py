@@ -87,7 +87,19 @@ def list_scored_leads(
         default=None
     ),
     min_monthly_revenue_eur: float | None = Query(default=None, ge=0.0),
-    limit: int = Query(default=50, ge=1, le=200),
+    sort_by: Literal[
+        "score_desc",
+        "score_asc",
+        "revenue_desc",
+        "revenue_asc",
+        "orders_desc",
+        "orders_asc",
+        "skus_desc",
+        "skus_asc",
+        "name_asc",
+        "scored_desc",
+    ] = Query(default="score_desc"),
+    limit: int = Query(default=50, ge=0, le=10000),
     offset: int = Query(default=0, ge=0),
     service: LeadScoringService = Depends(get_lead_scoring_service),
 ) -> LeadListResponse:
@@ -101,6 +113,7 @@ def list_scored_leads(
         monthly_order_range=monthly_order_range,
         sku_filter=sku_filter,
         min_monthly_revenue_eur=min_monthly_revenue_eur,
+        sort_by=sort_by,
         limit=limit,
         offset=offset,
     )
@@ -175,7 +188,7 @@ def update_entity_qualification(
 
 @router.post("/rescore-all")
 def rescore_all_leads(
-    limit: int = Query(default=2000, ge=1, le=5000),
+    limit: int | None = Query(default=None, ge=1, le=50000),
     service: LeadScoringService = Depends(get_lead_scoring_service),
 ) -> dict[str, object]:
     return service.rescore_all_leads(limit=limit)

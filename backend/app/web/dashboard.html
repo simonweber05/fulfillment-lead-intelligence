@@ -1486,6 +1486,18 @@
               </div>
             </div>
             <div class="export-group">
+              <select id="leads-sort-by" aria-label="Sortierung wählen">
+                <option value="score_desc" selected>Sortieren: Höchster Score</option>
+                <option value="score_asc">Sortieren: Niedrigster Score</option>
+                <option value="revenue_desc">Sortieren: Höchster Umsatz/Mon.</option>
+                <option value="revenue_asc">Sortieren: Niedrigster Umsatz/Mon.</option>
+                <option value="orders_desc">Sortieren: Meiste Bestellungen</option>
+                <option value="orders_asc">Sortieren: Wenigste Bestellungen</option>
+                <option value="skus_desc">Sortieren: Meiste SKUs</option>
+                <option value="skus_asc">Sortieren: Wenigste SKUs</option>
+                <option value="name_asc">Sortieren: Shop-Name A–Z</option>
+                <option value="scored_desc">Sortieren: Zuletzt bewertet</option>
+              </select>
               <a id="btn-export-csv" class="btn btn-secondary btn-sm" href="/api/v1/scoring/leads/export">
                 CSV Export
               </a>
@@ -1500,6 +1512,25 @@
 
           <div id="leads-cards" class="lead-cards-list">
             <div class="panel muted">Lade Leads…</div>
+          </div>
+
+          <div id="leads-pagination" class="results-toolbar" style="justify-content:space-between;">
+            <div class="muted" id="leads-page-info">Zeige 0 von 0 Leads</div>
+            <div class="controls-row" id="leads-page-nav" style="align-items:center;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-page-prev">← Zurück</button>
+              <span class="muted" id="leads-page-num" style="font-weight:600;">Seite 1 / 1</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-page-next">Weiter →</button>
+            </div>
+            <div class="controls-row" style="align-items:center;">
+              <label for="leads-page-size" class="muted" style="font-size:0.82rem;">Pro Seite:</label>
+              <select id="leads-page-size" style="min-width:105px;padding:6px 8px;font-size:0.84rem;">
+                <option value="25">25</option>
+                <option value="50" selected>50</option>
+                <option value="100">100</option>
+                <option value="250">250</option>
+                <option value="0">Alle</option>
+              </select>
+            </div>
           </div>
         </section>
       </div>
@@ -2128,9 +2159,19 @@
         updateBannerToLeadsVisibility();
         if (active > 0) {
           banner.classList.add("visible");
-          const discPart = pendingDiscovery > 0 ? ` · davon ${pendingDiscovery} DataForSEO` : "";
-          document.getElementById("queue-status-text").textContent =
-            `${m.pending} wartend${discPart} · ${m.processing} in Bearbeitung · ${m.active_workers} Worker aktiv`;
+          const nonDiscovery = Math.max(0, active - pendingDiscovery);
+          let statusMsg = "";
+          if (pendingDiscovery > 0 && nonDiscovery > 0) {
+            statusMsg = `Noch ${pendingDiscovery} Suchanfragen und ${nonDiscovery} Website-Analysen offen…`;
+          } else if (pendingDiscovery > 0) {
+            statusMsg = `Shop-Suche läuft (noch ${pendingDiscovery} Suchanfragen offen)…`;
+          } else {
+            statusMsg = `Websites werden analysiert (noch ${nonDiscovery} offen)…`;
+          }
+          if ((m.active_workers || 0) === 0 && (m.pending || 0) > 0) {
+            statusMsg += " (Hintergrunddienst startet gerade…)";
+          }
+          document.getElementById("queue-status-text").textContent = statusMsg;
           if (!pollTimer) {
             pollTimer = setInterval(async () => {
               await loadQueueStatus();
@@ -2258,7 +2299,11 @@
         `/api/v1/scoring/leads/export?${params.toString()}`;
     }
 
-    async function loadLeads() {
+    let leadsPage = 1;
+    let leadsTotalCount = 0;
+
+    async function loadLeads(resetPage = false) {
+      if (resetPage) leadsPage = 1;
       updateExportLink();
       const params = new URLSearchParams();
       const tier = document.getElementById("filter-tier").value;
@@ -2268,6 +2313,8 @@
       const strictOrders = document.getElementById("filter-strict-orders").checked;
       const platform = document.getElementById("filter-platform").value.trim();
       const qualifiedOnly = document.getElementById("filter-qualified").checked;
+      const sortBy = document.getElementById("leads-sort-by").value || "score_desc";
+      const pageSize = Number(document.getElementById("leads-page-size").value);
 
       if (tier) params.set("tier", tier);
       if (leadType) params.set("lead_type", leadType);
@@ -2278,11 +2325,39 @@
       }
       if (platform) params.set("platform", platform);
       if (qualifiedOnly) params.set("qualified_only", "true");
-      params.set("limit", "100");
+      params.set("sort_by", sortBy);
+      params.set("limit", String(pageSize));
+      const offset = pageSize > 0 ? (leadsPage - 1) * pageSize : 0;
+      params.set("offset", String(offset));
 
       const data = await fetchJson(`/api/v1/scoring/leads?${params.toString()}`);
-      document.getElementById("leads-count").textContent = data.total;
+      leadsTotalCount = data.total || 0;
+      document.getElementById("leads-count").textContent = leadsTotalCount.toLocaleString("de-DE");
       const listEl = document.getElementById("leads-cards");
+
+      const pageInfoEl = document.getElementById("leads-page-info");
+      const pageNumEl = document.getElementById("leads-page-num");
+      const pageNavEl = document.getElementById("leads-page-nav");
+      const prevBtn = document.getElementById("btn-page-prev");
+      const nextBtn = document.getElementById("btn-page-next");
+
+      if (leadsTotalCount === 0) {
+        pageInfoEl.textContent = "Zeige 0 von 0 Leads";
+        pageNavEl.style.display = "none";
+      } else if (pageSize === 0) {
+        pageInfoEl.textContent = `Alle ${leadsTotalCount.toLocaleString("de-DE")} Leads angezeigt`;
+        pageNavEl.style.display = "none";
+      } else {
+        const totalPages = Math.max(1, Math.ceil(leadsTotalCount / pageSize));
+        if (leadsPage > totalPages) leadsPage = totalPages;
+        const startIdx = (leadsPage - 1) * pageSize + 1;
+        const endIdx = Math.min(leadsTotalCount, leadsPage * pageSize);
+        pageInfoEl.textContent = `Zeige ${startIdx.toLocaleString("de-DE")}–${endIdx.toLocaleString("de-DE")} von ${leadsTotalCount.toLocaleString("de-DE")} Leads`;
+        pageNumEl.textContent = `Seite ${leadsPage} / ${totalPages}`;
+        prevBtn.disabled = leadsPage <= 1;
+        nextBtn.disabled = leadsPage >= totalPages;
+        pageNavEl.style.display = totalPages > 1 ? "flex" : "none";
+      }
 
       if (!data.items || data.items.length === 0) {
         listEl.innerHTML = '<div class="panel muted">Keine passenden Leads für diese Filter gefunden. Passe links die Filter an oder starte unter „Shop-Suche“ eine neue Suche.</div>';
@@ -3214,16 +3289,34 @@
       }
     });
 
-    document.getElementById("filter-strict-orders").addEventListener("change", loadLeads);
+    document.getElementById("filter-strict-orders").addEventListener("change", () => loadLeads(true));
     document.getElementById("filter-min-revenue").addEventListener("input", () => {
       clearTimeout(window.__revFilterTimer);
-      window.__revFilterTimer = setTimeout(loadLeads, 250);
+      window.__revFilterTimer = setTimeout(() => loadLeads(true), 250);
     });
-    document.getElementById("filter-sku").addEventListener("change", loadLeads);
-    document.getElementById("filter-tier").addEventListener("change", loadLeads);
-    document.getElementById("filter-lead-type").addEventListener("change", loadLeads);
-    document.getElementById("filter-platform").addEventListener("change", loadLeads);
-    document.getElementById("filter-qualified").addEventListener("change", loadLeads);
+    document.getElementById("filter-sku").addEventListener("change", () => loadLeads(true));
+    document.getElementById("filter-tier").addEventListener("change", () => loadLeads(true));
+    document.getElementById("filter-lead-type").addEventListener("change", () => loadLeads(true));
+    document.getElementById("filter-platform").addEventListener("change", () => loadLeads(true));
+    document.getElementById("filter-qualified").addEventListener("change", () => loadLeads(true));
+    document.getElementById("leads-sort-by").addEventListener("change", () => loadLeads(true));
+    document.getElementById("leads-page-size").addEventListener("change", () => loadLeads(true));
+    document.getElementById("btn-page-prev").addEventListener("click", () => {
+      if (leadsPage > 1) {
+        leadsPage -= 1;
+        loadLeads(false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    });
+    document.getElementById("btn-page-next").addEventListener("click", () => {
+      const pageSize = Number(document.getElementById("leads-page-size").value);
+      const totalPages = pageSize > 0 ? Math.max(1, Math.ceil(leadsTotalCount / pageSize)) : 1;
+      if (leadsPage < totalPages) {
+        leadsPage += 1;
+        loadLeads(false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    });
 
     document.getElementById("btn-reset-filters").addEventListener("click", () => {
       document.getElementById("filter-strict-orders").checked = false;
@@ -3233,7 +3326,8 @@
       document.getElementById("filter-lead-type").value = "";
       document.getElementById("filter-platform").value = "";
       document.getElementById("filter-qualified").checked = false;
-      loadLeads();
+      document.getElementById("leads-sort-by").value = "score_desc";
+      loadLeads(true);
     });
 
     document.getElementById("category-search").addEventListener("input", renderChips);

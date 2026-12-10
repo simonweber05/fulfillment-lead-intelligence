@@ -75,7 +75,7 @@ async def _heartbeat_loop(
 ) -> None:
     while not stop_event.is_set():
         try:
-            await queue.record_worker_heartbeat(worker_id, ttl_seconds=30)
+            await queue.record_worker_heartbeat(worker_id, ttl_seconds=90)
         except Exception:
             logger.exception("Worker-Heartbeat fehlgeschlagen: worker_id=%s", worker_id)
         try:

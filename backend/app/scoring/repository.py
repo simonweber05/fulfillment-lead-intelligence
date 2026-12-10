@@ -67,15 +67,16 @@ class ScoringRepository:
     def list_all_scoring_targets(
         self,
         *,
-        limit: int = 2000,
+        limit: int | None = None,
     ) -> list[tuple[WebEntity, Domain, EntityProfile, bool]]:
         stmt = (
             select(WebEntity, Domain, EntityProfile)
             .join(Domain, Domain.id == WebEntity.domain_id)
             .join(EntityProfile, EntityProfile.web_entity_id == WebEntity.id)
             .order_by(EntityProfile.id.asc())
-            .limit(limit)
         )
+        if limit is not None:
+            stmt = stmt.limit(limit)
         rows = list(self._db.execute(stmt).all())
         if not rows:
             return []
@@ -244,6 +245,7 @@ class ScoringRepository:
         monthly_order_range: str | None = None,
         sku_filter: str | None = None,
         min_monthly_revenue_eur: Decimal | None = None,
+        sort_by: str = "score_desc",
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[tuple[LeadScore, WebEntity, Domain, EntityProfile]], int]:
@@ -301,19 +303,67 @@ class ScoringRepository:
         )
         total = int(self._db.execute(count_stmt).scalar_one())
 
+        order_clauses: dict[str, tuple[object, ...]] = {
+            "score_desc": (
+                LeadScore.total_score.desc(),
+                LeadScore.scored_at.desc(),
+                LeadScore.id.asc(),
+            ),
+            "score_asc": (
+                LeadScore.total_score.asc(),
+                LeadScore.id.asc(),
+            ),
+            "revenue_desc": (
+                LeadScore.estimated_monthly_revenue_eur.desc().nullslast(),
+                LeadScore.total_score.desc(),
+                LeadScore.id.asc(),
+            ),
+            "revenue_asc": (
+                LeadScore.estimated_monthly_revenue_eur.asc().nullslast(),
+                LeadScore.total_score.desc(),
+                LeadScore.id.asc(),
+            ),
+            "orders_desc": (
+                EntityProfile.estimated_monthly_orders.desc().nullslast(),
+                LeadScore.total_score.desc(),
+                LeadScore.id.asc(),
+            ),
+            "orders_asc": (
+                EntityProfile.estimated_monthly_orders.asc().nullslast(),
+                LeadScore.total_score.desc(),
+                LeadScore.id.asc(),
+            ),
+            "skus_desc": (
+                EntityProfile.estimated_sku_count.desc().nullslast(),
+                LeadScore.total_score.desc(),
+                LeadScore.id.asc(),
+            ),
+            "skus_asc": (
+                EntityProfile.estimated_sku_count.asc().nullslast(),
+                LeadScore.total_score.desc(),
+                LeadScore.id.asc(),
+            ),
+            "name_asc": (
+                func.lower(func.coalesce(EntityProfile.legal_name, Domain.registrable_domain)).asc(),
+                LeadScore.id.asc(),
+            ),
+            "scored_desc": (
+                LeadScore.scored_at.desc(),
+                LeadScore.total_score.desc(),
+                LeadScore.id.asc(),
+            ),
+        }
+        chosen_order = order_clauses.get(sort_by, order_clauses["score_desc"])
+
         items_stmt = (
             select(LeadScore, WebEntity, Domain, EntityProfile)
             .join(WebEntity, WebEntity.id == LeadScore.web_entity_id)
             .join(Domain, Domain.id == LeadScore.domain_id)
             .join(EntityProfile, EntityProfile.id == LeadScore.entity_profile_id)
             .where(*filters)
-            .order_by(
-                LeadScore.total_score.desc(),
-                LeadScore.scored_at.desc(),
-                LeadScore.id.asc(),
-            )
-            .limit(limit)
-            .offset(offset)
+            .order_by(*chosen_order)
         )
+        if limit > 0:
+            items_stmt = items_stmt.limit(limit).offset(offset)
         rows = list(self._db.execute(items_stmt).all())
         return [(r[0], r[1], r[2], r[3]) for r in rows], total
