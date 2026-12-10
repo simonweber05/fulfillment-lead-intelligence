@@ -53,6 +53,7 @@ def export_scored_leads_csv(
     tier: LeadTier | None = Query(default=None),
     qualified_only: bool = Query(default=True),
     platform: str | None = Query(default=None, min_length=1, max_length=64),
+    search: str | None = Query(default=None, max_length=120),
     delimiter: Literal[",", ";"] = Query(default=","),
     limit: int = Query(default=500, ge=1, le=5000),
     service: LeadScoringService = Depends(get_lead_scoring_service),
@@ -61,6 +62,7 @@ def export_scored_leads_csv(
         tier=tier,
         qualified_only=qualified_only,
         platform=platform,
+        search=search,
         delimiter=delimiter,
         limit=limit,
     )
@@ -87,6 +89,7 @@ def list_scored_leads(
         default=None
     ),
     min_monthly_revenue_eur: float | None = Query(default=None, ge=0.0),
+    search: str | None = Query(default=None, max_length=120),
     sort_by: Literal[
         "score_desc",
         "score_asc",
@@ -113,6 +116,7 @@ def list_scored_leads(
         monthly_order_range=monthly_order_range,
         sku_filter=sku_filter,
         min_monthly_revenue_eur=min_monthly_revenue_eur,
+        search=search,
         sort_by=sort_by,
         limit=limit,
         offset=offset,

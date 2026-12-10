@@ -357,6 +357,7 @@ class LeadScoringService:
         monthly_order_range: str | None = None,
         sku_filter: str | None = None,
         min_monthly_revenue_eur: float | None = None,
+        search: str | None = None,
         sort_by: str = "score_desc",
         limit: int = 50,
         offset: int = 0,
@@ -371,6 +372,7 @@ class LeadScoringService:
             monthly_order_range=monthly_order_range,
             sku_filter=sku_filter,
             min_monthly_revenue_eur=min_monthly_revenue_eur,  # type: ignore[arg-type]
+            search=search,
             sort_by=sort_by,
             limit=limit,
             offset=offset,
@@ -433,6 +435,7 @@ class LeadScoringService:
         tier: LeadTier | None = None,
         qualified_only: bool = True,
         platform: str | None = None,
+        search: str | None = None,
         delimiter: Literal[",", ";"] = ",",
         limit: int = 500,
     ) -> str:
@@ -440,6 +443,7 @@ class LeadScoringService:
             tier=tier,
             qualified_only=qualified_only,
             platform=platform,
+            search=search,
             limit=limit,
             offset=0,
         )

@@ -245,6 +245,7 @@ class ScoringRepository:
         monthly_order_range: str | None = None,
         sku_filter: str | None = None,
         min_monthly_revenue_eur: Decimal | None = None,
+        search: str | None = None,
         sort_by: str = "score_desc",
         limit: int = 50,
         offset: int = 0,
@@ -264,6 +265,17 @@ class ScoringRepository:
             filters.append(EntityProfile.sales_status == sales_status)
         if monthly_order_range is not None:
             filters.append(EntityProfile.monthly_order_range == monthly_order_range)
+        if search is not None and search.strip():
+            pattern = f"%{search.strip()}%"
+            filters.append(
+                or_(
+                    Domain.registrable_domain.ilike(pattern),
+                    EntityProfile.legal_name.ilike(pattern),
+                    EntityProfile.city.ilike(pattern),
+                    EntityProfile.postal_code.ilike(pattern),
+                    EntityProfile.detected_platform.ilike(pattern),
+                )
+            )
         if min_monthly_revenue_eur is not None:
             filters.append(
                 and_(
@@ -298,6 +310,8 @@ class ScoringRepository:
 
         count_stmt = (
             select(func.count(LeadScore.id))
+            .join(WebEntity, WebEntity.id == LeadScore.web_entity_id)
+            .join(Domain, Domain.id == WebEntity.domain_id)
             .join(EntityProfile, EntityProfile.id == LeadScore.entity_profile_id)
             .where(*filters)
         )

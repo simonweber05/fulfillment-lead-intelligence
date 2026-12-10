@@ -200,6 +200,16 @@ def test_analytics_overview_aggregates_funnel_tiers_platforms_and_cpql() -> None
         assert Decimal(data["cost_per_qualified_lead"]) == Decimal("0.0020")
         assert data["top_platforms"] == [{"platform": "shopify", "count": 1}]
 
+        # Freitext-Suche nach Domain/Name/Stadt
+        search_hit = client.get("/api/v1/scoring/leads", params={"search": "kerzen"})
+        assert search_hit.status_code == 200
+        assert search_hit.json()["total"] == 1
+        assert search_hit.json()["items"][0]["registrable_domain"] == "pfalz-kerzen-shop.de"
+
+        search_miss = client.get("/api/v1/scoring/leads", params={"search": "nichtexistentxyz"})
+        assert search_miss.status_code == 200
+        assert search_miss.json()["total"] == 0
+
 
 def test_dashboard_serves_html_ui() -> None:
     app = create_app()
@@ -211,3 +221,5 @@ def test_dashboard_serves_html_ui() -> None:
         assert "/api/v1/analytics/overview" in resp.text
         assert "/api/v1/scoring/leads/export" in resp.text
         assert "/api/v1/pipeline/batch/enqueue-unanalyzed" in resp.text
+        assert "leads-search-input" in resp.text
+        assert "active-filter-chips" in resp.text

@@ -1089,6 +1089,130 @@
       gap: 12px;
     }
 
+    .leads-search-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      box-shadow: var(--shadow);
+    }
+
+    .search-input-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 100%;
+    }
+
+    .search-input-box .search-icon {
+      position: absolute;
+      left: 12px;
+      width: 17px;
+      height: 17px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-input-box input {
+      width: 100%;
+      padding: 9px 36px 9px 38px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      background: var(--surface-muted);
+      color: var(--text);
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+
+    .search-input-box input:focus {
+      outline: none;
+      border-color: var(--primary);
+      background: var(--surface);
+    }
+
+    .search-clear-btn {
+      position: absolute;
+      right: 8px;
+      width: 24px;
+      height: 24px;
+      border: none;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      line-height: 1;
+    }
+
+    .search-clear-btn.visible {
+      display: inline-flex;
+    }
+
+    .search-clear-btn:hover {
+      background: var(--neutral-bg);
+      color: var(--text);
+    }
+
+    .active-filter-chips {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .active-filter-chips.visible {
+      display: flex;
+    }
+
+    .active-filter-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid #bfdbfe;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    .active-filter-chip button {
+      border: none;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      padding: 0 2px;
+      font-size: 0.92rem;
+      line-height: 1;
+      font-weight: 700;
+    }
+
+    .active-filter-chip button:hover {
+      color: var(--danger-text);
+    }
+
+    .active-filter-clear-all {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: underline;
+      padding: 4px 6px;
+    }
+
+    .active-filter-clear-all:hover {
+      color: var(--danger-text);
+    }
+
     .export-group {
       display: flex;
       align-items: center;
@@ -1624,6 +1748,24 @@
                 CRM Export
               </button>
             </div>
+          </div>
+
+          <div class="leads-search-wrap">
+            <div class="search-input-box">
+              <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                type="text"
+                id="leads-search-input"
+                placeholder="Leads durchsuchen (Domain, Firmenname, Stadt, PLZ, Plattform)…"
+                aria-label="Leads durchsuchen"
+                autocomplete="off"
+              />
+              <button type="button" id="btn-clear-search" class="search-clear-btn" aria-label="Suche leeren" title="Suche leeren">&times;</button>
+            </div>
+            <div id="active-filter-chips" class="active-filter-chips" aria-label="Aktive Filter"></div>
           </div>
 
           <div id="leads-cards" class="lead-cards-list">
@@ -2409,14 +2551,73 @@
       const tier = document.getElementById("filter-tier").value;
       const platform = document.getElementById("filter-platform").value.trim();
       const qualifiedOnly = document.getElementById("filter-qualified").checked;
+      const search = (document.getElementById("leads-search-input")?.value || "").trim();
 
       if (tier) params.set("tier", tier);
       if (platform) params.set("platform", platform);
+      if (search) params.set("search", search);
       params.set("qualified_only", qualifiedOnly ? "true" : "false");
       params.set("delimiter", ";");
 
       document.getElementById("btn-export-csv").href =
         `/api/v1/scoring/leads/export?${params.toString()}`;
+    }
+
+    function renderActiveFilterChips() {
+      const wrap = document.getElementById("active-filter-chips");
+      if (!wrap) return;
+      const chips = [];
+
+      const search = (document.getElementById("leads-search-input")?.value || "").trim();
+      const clearSearchBtn = document.getElementById("btn-clear-search");
+      if (clearSearchBtn) clearSearchBtn.classList.toggle("visible", search.length > 0);
+      if (search) {
+        chips.push({ key: "search", label: `Suche: „${search}“` });
+      }
+
+      const tier = document.getElementById("filter-tier").value;
+      if (tier) chips.push({ key: "tier", label: `Tier: ${tier}` });
+
+      const platform = document.getElementById("filter-platform").value;
+      if (platform) chips.push({ key: "platform", label: `Plattform: ${platform}` });
+
+      const leadType = document.getElementById("filter-lead-type").value;
+      if (leadType) chips.push({ key: "lead_type", label: `Typ: ${LEAD_TYPE_LABELS[leadType] || leadType}` });
+
+      const skuSel = document.getElementById("filter-sku");
+      if (skuSel && skuSel.value) {
+        const skuText = skuSel.options[skuSel.selectedIndex]?.textContent || skuSel.value;
+        chips.push({ key: "sku", label: `SKUs: ${skuText}` });
+      }
+
+      const minRev = document.getElementById("filter-min-revenue").value.trim();
+      if (minRev !== "") chips.push({ key: "min_rev", label: `Min. Umsatz: ${minRev} €/Mon.` });
+
+      if (document.getElementById("filter-qualified").checked) {
+        chips.push({ key: "qualified", label: "Nur Qualifizierte (A/B)" });
+      }
+
+      if (document.getElementById("filter-strict-orders").checked) {
+        chips.push({ key: "strict_orders", label: "Strenger Bestell-Korridor" });
+      }
+
+      if (chips.length === 0) {
+        wrap.classList.remove("visible");
+        wrap.innerHTML = "";
+        return;
+      }
+
+      wrap.classList.add("visible");
+      wrap.innerHTML =
+        chips
+          .map(
+            (c) =>
+              `<span class="active-filter-chip">${escapeHtml(c.label)}<button type="button" data-remove-filter="${escapeHtml(c.key)}" aria-label="${escapeHtml(c.label)} entfernen">&times;</button></span>`
+          )
+          .join("") +
+        (chips.length > 1
+          ? '<button type="button" class="active-filter-clear-all" data-remove-filter="all">Alle Filter löschen</button>'
+          : "");
     }
 
     let leadsPage = 1;
@@ -2425,6 +2626,7 @@
     async function loadLeads(resetPage = false) {
       if (resetPage) leadsPage = 1;
       updateExportLink();
+      renderActiveFilterChips();
       const params = new URLSearchParams();
       const tier = document.getElementById("filter-tier").value;
       const leadType = document.getElementById("filter-lead-type").value;
@@ -2433,6 +2635,7 @@
       const strictOrders = document.getElementById("filter-strict-orders").checked;
       const platform = document.getElementById("filter-platform").value.trim();
       const qualifiedOnly = document.getElementById("filter-qualified").checked;
+      const search = (document.getElementById("leads-search-input")?.value || "").trim();
       const sortBy = document.getElementById("leads-sort-by").value || "score_desc";
       const pageSize = Number(document.getElementById("leads-page-size").value);
 
@@ -2445,6 +2648,7 @@
       }
       if (platform) params.set("platform", platform);
       if (qualifiedOnly) params.set("qualified_only", "true");
+      if (search) params.set("search", search);
       params.set("sort_by", sortBy);
       params.set("limit", String(pageSize));
       const offset = pageSize > 0 ? (leadsPage - 1) * pageSize : 0;
@@ -3451,7 +3655,8 @@
       }
     });
 
-    document.getElementById("btn-reset-filters").addEventListener("click", () => {
+    function resetAllLeadFilters() {
+      document.getElementById("leads-search-input").value = "";
       document.getElementById("filter-strict-orders").checked = false;
       document.getElementById("filter-min-revenue").value = "";
       document.getElementById("filter-sku").value = "";
@@ -3460,6 +3665,40 @@
       document.getElementById("filter-platform").value = "";
       document.getElementById("filter-qualified").checked = false;
       document.getElementById("leads-sort-by").value = "score_desc";
+      loadLeads(true);
+    }
+
+    document.getElementById("btn-reset-filters").addEventListener("click", resetAllLeadFilters);
+
+    document.getElementById("leads-search-input").addEventListener("input", () => {
+      renderActiveFilterChips();
+      clearTimeout(window.__leadSearchTimer);
+      window.__leadSearchTimer = setTimeout(() => loadLeads(true), 250);
+    });
+
+    document.getElementById("btn-clear-search").addEventListener("click", () => {
+      const input = document.getElementById("leads-search-input");
+      input.value = "";
+      input.focus();
+      loadLeads(true);
+    });
+
+    document.getElementById("active-filter-chips").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-remove-filter]");
+      if (!btn) return;
+      const key = btn.dataset.removeFilter;
+      if (key === "all") {
+        resetAllLeadFilters();
+        return;
+      }
+      if (key === "search") document.getElementById("leads-search-input").value = "";
+      if (key === "tier") document.getElementById("filter-tier").value = "";
+      if (key === "platform") document.getElementById("filter-platform").value = "";
+      if (key === "lead_type") document.getElementById("filter-lead-type").value = "";
+      if (key === "sku") document.getElementById("filter-sku").value = "";
+      if (key === "min_rev") document.getElementById("filter-min-revenue").value = "";
+      if (key === "qualified") document.getElementById("filter-qualified").checked = false;
+      if (key === "strict_orders") document.getElementById("filter-strict-orders").checked = false;
       loadLeads(true);
     });
 
