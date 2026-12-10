@@ -232,3 +232,5 @@ def test_dashboard_serves_html_ui() -> None:
         assert "toast-close" in resp.text
         assert "queue-progress-track" in resp.text
         assert "live-pulse-dot" in resp.text
+        assert "view-mode-toggle" in resp.text
+        assert "leads-compact-table" in resp.text
