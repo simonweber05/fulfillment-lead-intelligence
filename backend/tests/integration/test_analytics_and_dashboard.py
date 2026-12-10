@@ -234,3 +234,5 @@ def test_dashboard_serves_html_ui() -> None:
         assert "live-pulse-dot" in resp.text
         assert "view-mode-toggle" in resp.text
         assert "leads-compact-table" in resp.text
+        assert "skeleton-card" in resp.text
+        assert "setButtonLoading" in resp.text

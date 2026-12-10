@@ -661,6 +661,47 @@
       cursor: not-allowed;
     }
 
+    .btn.is-loading {
+      pointer-events: none;
+      opacity: 0.78;
+    }
+
+    .btn.is-loading::before {
+      content: "";
+      width: 13px;
+      height: 13px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 999px;
+      display: inline-block;
+      animation: icon-spin 0.65s linear infinite;
+      flex-shrink: 0;
+    }
+
+    /* Skeleton Loader */
+    @keyframes skeleton-shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .skeleton-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .skeleton-line {
+      height: 14px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, var(--border) 25%, var(--surface-muted) 50%, var(--border) 75%);
+      background-size: 200% 100%;
+      animation: skeleton-shimmer 1.3s ease-in-out infinite;
+    }
+
     .btn-primary {
       background: var(--primary);
       color: #fff;
@@ -3019,10 +3060,41 @@
       selectAllCb.indeterminate = someOnPageSelected && !allOnPageSelected;
     }
 
+    function setButtonLoading(btn, isLoading) {
+      if (!btn) return;
+      btn.disabled = isLoading;
+      btn.classList.toggle("is-loading", isLoading);
+    }
+
+    function renderLeadsSkeleton(count = 3) {
+      const listEl = document.getElementById("leads-cards");
+      if (!listEl) return;
+      listEl.innerHTML = Array.from({ length: count })
+        .map(
+          () => `
+            <div class="skeleton-card" aria-hidden="true">
+              <div style="display:flex;justify-content:space-between;gap:12px;">
+                <div class="skeleton-line" style="width:42%;height:18px;"></div>
+                <div class="skeleton-line" style="width:22%;height:18px;"></div>
+              </div>
+              <div class="skeleton-line" style="width:100%;height:46px;"></div>
+              <div style="display:flex;justify-content:space-between;gap:12px;">
+                <div class="skeleton-line" style="width:50%;"></div>
+                <div class="skeleton-line" style="width:28%;"></div>
+              </div>
+            </div>
+          `
+        )
+        .join("");
+    }
+
     async function loadLeads(resetPage = false) {
       if (resetPage) leadsPage = 1;
       updateExportLink();
       renderActiveFilterChips();
+      if (resetPage || currentPageLeads.length === 0) {
+        renderLeadsSkeleton(3);
+      }
       const params = new URLSearchParams();
       const tier = document.getElementById("filter-tier").value;
       const leadType = document.getElementById("filter-lead-type").value;
@@ -3320,7 +3392,15 @@
       const content = document.getElementById("drawer-content");
       document.getElementById("drawer-title").textContent = domainName;
       document.getElementById("drawer-subtitle").textContent = `WebEntity: ${entityId}`;
-      content.innerHTML = '<p class="muted">Lade Score-Details und Extraktions-Evidenzen…</p>';
+      content.innerHTML = `
+        <div class="skeleton-card" aria-hidden="true">
+          <div class="skeleton-line" style="width:55%;height:20px;"></div>
+          <div class="skeleton-line" style="width:100%;height:64px;"></div>
+          <div class="skeleton-line" style="width:90%;height:14px;"></div>
+          <div class="skeleton-line" style="width:80%;height:14px;"></div>
+          <div class="skeleton-line" style="width:100%;height:110px;"></div>
+        </div>
+      `;
       backdrop.classList.add("open");
       backdrop.setAttribute("aria-hidden", "false");
 
@@ -3995,7 +4075,7 @@
 
     document.getElementById("btn-save-pricing").addEventListener("click", async () => {
       const btn = document.getElementById("btn-save-pricing");
-      btn.disabled = true;
+      setButtonLoading(btn, true);
       try {
         await fetchJson("/api/v1/scoring/pricing-config", {
           method: "PUT",
@@ -4014,7 +4094,7 @@
       } catch (err) {
         showToast(`Preismodell-Fehler: ${err.message}`, "error");
       } finally {
-        btn.disabled = false;
+        setButtonLoading(btn, false);
       }
     });
 
@@ -4040,7 +4120,7 @@
 
     document.getElementById("btn-save-icp").addEventListener("click", async () => {
       const btn = document.getElementById("btn-save-icp");
-      btn.disabled = true;
+      setButtonLoading(btn, true);
       try {
         const prof = activeIcpProfileCache || (await fetchJson("/api/v1/scoring/icp-profiles/active"));
         const brackets = Array.from(selectedOrderBrackets);
@@ -4075,7 +4155,7 @@
       } catch (err) {
         showToast(`Speichern fehlgeschlagen: ${err.message}`, "error");
       } finally {
-        btn.disabled = false;
+        setButtonLoading(btn, false);
       }
     });
 
@@ -4129,6 +4209,8 @@
 
     document.getElementById("btn-sync-crm-batch").addEventListener("click", async () => {
       const provider = getSelectedCrmProvider() || "hubspot";
+      const btn = document.getElementById("btn-sync-crm-batch");
+      setButtonLoading(btn, true);
       try {
         const res = await fetchJson("/api/v1/crm/sync-qualified", {
           method: "POST",
@@ -4140,6 +4222,8 @@
         );
       } catch (err) {
         showToast(`CRM-Export Fehler: ${err.message}`, "error");
+      } finally {
+        setButtonLoading(btn, false);
       }
     });
 
@@ -4256,7 +4340,7 @@
 
     document.getElementById("btn-step3-rescore").addEventListener("click", async () => {
       const btn = document.getElementById("btn-step3-rescore");
-      btn.disabled = true;
+      setButtonLoading(btn, true);
       try {
         const res = await fetchJson("/api/v1/scoring/rescore-all", { method: "POST" });
         showToast(`Schritt 3 fertig: ${res.rescored_count} Shops neu bewertet.`);
@@ -4265,12 +4349,14 @@
       } catch (err) {
         showToast(`Bewertung fehlgeschlagen: ${err.message}`, "error");
       } finally {
-        btn.disabled = false;
+        setButtonLoading(btn, false);
       }
     });
 
     document.getElementById("btn-batch-enrich").addEventListener("click", async () => {
       const limit = Number(document.getElementById("step2-batch-limit").value || 50);
+      const btn = document.getElementById("btn-batch-enrich");
+      setButtonLoading(btn, true);
       try {
         const res = await fetchJson(`/api/v1/pipeline/batch/enqueue-unanalyzed?limit=${limit}&max_subpages=3`, {
           method: "POST",
@@ -4283,6 +4369,8 @@
         await refreshAll();
       } catch (err) {
         showToast(`Analyse-Start fehlgeschlagen: ${err.message}`, "error");
+      } finally {
+        setButtonLoading(btn, false);
       }
     });
 
