@@ -1114,34 +1114,49 @@
       border-top: 1px solid #f1f5f9;
     }
 
-    /* Guided 3-Step Pipeline Stepper */
-    .stepper-grid {
+    /* Guided 3-Step Sub-Pages in Shop-Suche */
+    .stepper-tabs {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 14px;
-    }
-
-    @media (max-width: 960px) {
-      .stepper-grid { grid-template-columns: 1fr; }
-    }
-
-    .step-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px 18px;
-      box-shadow: var(--shadow);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
       gap: 12px;
     }
 
-    .step-card-head {
+    @media (max-width: 960px) {
+      .stepper-tabs { grid-template-columns: 1fr; }
+    }
+
+    .step-tab {
+      text-align: left;
+      font-family: inherit;
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+    }
+
+    .step-tab:hover {
+      border-color: #93c5fd;
+      background: #f8fafc;
+    }
+
+    .step-tab.active {
+      border-color: var(--primary);
+      background: #eff6ff;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12);
+    }
+
+    .step-tab-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      width: 100%;
     }
 
     .step-num {
@@ -1151,17 +1166,71 @@
       width: 26px;
       height: 26px;
       border-radius: 999px;
-      background: var(--primary);
-      color: #fff;
+      background: #cbd5e1;
+      color: #0f172a;
       font-weight: 800;
       font-size: 0.82rem;
       margin-right: 8px;
     }
 
+    .step-tab.active .step-num {
+      background: var(--primary);
+      color: #fff;
+    }
+
     .step-stat {
-      font-size: 1.45rem;
+      font-size: 1.25rem;
       font-weight: 800;
       color: var(--text);
+    }
+
+    .step-subview {
+      display: none;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .step-subview.active {
+      display: flex;
+    }
+
+    .step-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .step-kpi-box {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px 14px;
+    }
+
+    .step-kpi-box .label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .step-kpi-box .val {
+      font-size: 1.4rem;
+      font-weight: 800;
+      margin-top: 4px;
+      color: var(--text);
+    }
+
+    .step-action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
     }
   </style>
 </head>
@@ -1437,220 +1506,298 @@
     </div>
 
     <!-- ================================================================ -->
-    <!-- VIEW 2: SHOP-SUCHE & GEFÜHRTER 3-SCHRITT-PROZESS                 -->
+    <!-- VIEW 2: SHOP-SUCHE MIT 3 KLAREN UNTERSEITEN (SCHRITT 1 → 2 → 3)  -->
     <!-- ================================================================ -->
     <div id="view-discovery" class="view-section">
-      <!-- Geführter 3-Schritt-Stepper -->
-      <section class="stepper-grid" aria-label="3-Schritt-Workflow">
-        <article class="step-card">
-          <div>
-            <div class="step-card-head">
-              <div><span class="step-num">1</span><strong>Shops finden (DataForSEO → DB)</strong></div>
-              <span id="step1-dfs-badge" class="badge tier-D">Prüfe…</span>
+      <!-- Unterseiten-Navigation für die 3 Schritte -->
+      <nav class="stepper-tabs" role="tablist" aria-label="Shop-Suche Schritte">
+        <button type="button" class="step-tab active" data-step="1" id="step-tab-1">
+          <div class="step-tab-head">
+            <div><span class="step-num">1</span><strong>Shops finden</strong></div>
+            <span id="step1-dfs-badge" class="badge tier-D" title="Klicken zum Verbinden im Profil">Prüfe…</span>
+          </div>
+          <div class="step-stat" id="step1-domains-count">– Domains</div>
+          <div class="muted" style="font-size:0.78rem;">DataForSEO → Datenbank</div>
+        </button>
+
+        <button type="button" class="step-tab" data-step="2" id="step-tab-2">
+          <div class="step-tab-head">
+            <div><span class="step-num">2</span><strong>Websites analysieren</strong></div>
+            <span id="step2-pending-badge" class="badge tier-B">– offen</span>
+          </div>
+          <div class="step-stat" id="step2-profiled-count">– profiliert</div>
+          <div class="muted" style="font-size:0.78rem;">Crawlen, SKUs &amp; Signale erkennen</div>
+        </button>
+
+        <button type="button" class="step-tab" data-step="3" id="step-tab-3">
+          <div class="step-tab-head">
+            <div><span class="step-num">3</span><strong>Leads bewerten</strong></div>
+            <span id="step3-qualified-badge" class="badge tier-A">– qualifiziert</span>
+          </div>
+          <div class="step-stat" id="step3-scored-count">– bewertet</div>
+          <div class="muted" style="font-size:0.78rem;">Score &amp; Umsatzpotenzial berechnen</div>
+        </button>
+      </nav>
+
+      <!-- UNTERSEITE 1: SHOPS FINDEN (DATAFORSEO → DB) -->
+      <div id="discovery-step-1" class="step-subview active">
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Schritt 1: Neue Shops finden (DataForSEO → Datenbank)</h2>
+              <span class="muted">Wähle Branchen &amp; Region – gefundene Domains werden direkt in deiner Datenbank gespeichert.</span>
             </div>
-            <div class="step-stat" id="step1-domains-count" style="margin-top:8px;">– Domains</div>
-            <div class="muted" id="kpi-domains-sub">Aktiv: – · Gesperrt: – · Unerreichbar: –</div>
-            <div class="muted" id="kpi-cpql-sub" style="margin-top:4px;">Kosten: <strong id="kpi-total-cost">–</strong> · Läufe: –</div>
-          </div>
-          <div class="muted" style="font-size:0.8rem;">
-            Wähle unten Branchen &amp; Region aus, um neue Shops in die Datenbank zu laden.
-          </div>
-        </article>
-
-        <article class="step-card">
-          <div>
-            <div class="step-card-head">
-              <div><span class="step-num">2</span><strong>Websites analysieren</strong></div>
-              <span id="step2-pending-badge" class="badge tier-B">– offen</span>
+            <div class="preset-bar" style="margin-bottom: 0;">
+              <button type="button" class="btn btn-secondary btn-sm" id="preset-d2c">
+                Top 10 D2C-Branchen
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="preset-de">
+                Deutschlandweit
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="preset-corridor">
+                Rhein-Neckar / Pfalz
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="preset-clear">
+                Auswahl leeren
+              </button>
             </div>
-            <div class="step-stat" id="step2-profiled-count" style="margin-top:8px;">– profiliert</div>
-            <div class="muted" id="kpi-shops-sub">Erkannte Shops: <strong id="kpi-shops-detected">–</strong> · Gecrawlt: –</div>
           </div>
-          <div class="controls-row" style="align-items:center;">
-            <select id="step2-batch-limit" style="min-width:95px;padding:6px 8px;">
-              <option value="25">25 Shops</option>
-              <option value="50" selected>50 Shops</option>
-              <option value="100">100 Shops</option>
-            </select>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-batch-enrich" style="flex:1;">
-              Schritt 2 starten
-            </button>
-          </div>
-        </article>
 
-        <article class="step-card">
-          <div>
-            <div class="step-card-head">
-              <div><span class="step-num">3</span><strong>Leads bewerten &amp; filtern</strong></div>
-              <span id="step3-qualified-badge" class="badge tier-A">– qualifiziert</span>
-            </div>
-            <div class="step-stat" id="step3-scored-count" style="margin-top:8px;">– bewertet</div>
-            <div class="muted">Berechnet Scores &amp; Umsatzpotenzial für alle analysierten Shops.</div>
-          </div>
-          <div class="controls-row">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-step3-rescore" style="flex:1;">
-              Schritt 3: Jetzt bewerten
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-step3-to-leads">
-              Leads →
-            </button>
-          </div>
-        </article>
-      </section>
-
-      <section class="panel">
-        <div class="panel-header">
-          <div>
-            <h2 class="panel-title">Schritt 1: Neue Shops suchen (DataForSEO)</h2>
-            <span class="muted">Wähle deine Branchen – jede Suchanfrage läuft einmalig mit Kostenvorschau.</span>
-          </div>
-          <div class="preset-bar" style="margin-bottom: 0;">
-            <button type="button" class="btn btn-secondary btn-sm" id="preset-d2c">
-              Top 10 D2C-Branchen
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="preset-de">
-              Deutschlandweit
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="preset-corridor">
-              Rhein-Neckar / Pfalz
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="preset-clear">
-              Auswahl leeren
-            </button>
-          </div>
-        </div>
-
-        <div class="campaign-layout">
-          <div>
-            <div class="field-block">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <label style="margin:0;">1. Branchen auswählen (<span id="selected-cats-count">0</span> gewählt)</label>
-                <input type="text" id="category-search" placeholder="Branche suchen…" style="padding:5px 9px;font-size:0.82rem;min-width:170px;" />
+          <div class="campaign-layout">
+            <div>
+              <div class="field-block">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <label style="margin:0;">1. Branchen auswählen (<span id="selected-cats-count">0</span> gewählt)</label>
+                  <input type="text" id="category-search" placeholder="Branche suchen…" style="padding:5px 9px;font-size:0.82rem;min-width:170px;" />
+                </div>
+                <div id="category-chips" class="chip-group"></div>
               </div>
-              <div id="category-chips" class="chip-group"></div>
+
+              <div class="field-block">
+                <label for="custom-categories">Zusätzliche eigene Branchen (kommagetrennt, optional)</label>
+                <input
+                  type="text"
+                  id="custom-categories"
+                  class="full-width"
+                  placeholder="z. B. Bartpflege, Hunde-Snacks, Yogamatten, Matcha"
+                />
+              </div>
+
+              <div class="field-block">
+                <label for="campaign-regions">2. Regionen (leer = deutschlandweit für maximale Treffer)</label>
+                <input
+                  type="text"
+                  id="campaign-regions"
+                  class="full-width"
+                  placeholder="Leer = Deutschlandweit, oder z. B.: Speyer, Mannheim, Heidelberg"
+                />
+              </div>
+
+              <div class="controls-row">
+                <div class="field">
+                  <label>3. Such-Intents</label>
+                  <div id="intent-chips" class="chip-group" style="margin-top:0;"></div>
+                </div>
+                <div class="field">
+                  <label for="campaign-depth">Treffer pro Query</label>
+                  <select id="campaign-depth">
+                    <option value="30">30 Treffer (~$0.0050)</option>
+                    <option value="50" selected>50 Treffer – Empfohlen (~$0.0080)</option>
+                    <option value="100">100 Treffer – Max (~$0.0155)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="campaign-provider">Provider</label>
+                  <select id="campaign-provider">
+                    <option value="dataforseo" selected>DataForSEO (Google DE)</option>
+                    <option value="mock">Mock (Test / $0.00)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 4px;">
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="campaign-skip-existing" checked />
+                  <strong>Bereits ausgeführte Queries überspringen</strong> (verhindert doppelte Kosten)
+                </label>
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="campaign-auto-enrich" />
+                  Direkt automatisch Schritt 2 &amp; 3 mitstarten (optional – empfohlen: Schritte getrennt ausführen)
+                </label>
+              </div>
             </div>
 
-            <div class="field-block">
-              <label for="custom-categories">Zusätzliche eigene Branchen (kommagetrennt, optional)</label>
-              <input
-                type="text"
-                id="custom-categories"
-                class="full-width"
-                placeholder="z. B. Bartpflege, Hunde-Snacks, Yogamatten, Matcha"
-              />
-            </div>
+            <!-- Live Cost & Scope Preview Card -->
+            <aside class="preview-box" aria-label="Kostenvorschau">
+              <h3>Kostenvorschau &amp; Start</h3>
+              <div class="preview-stat-grid">
+                <div class="preview-stat">
+                  <div class="preview-stat-label">Neue Queries</div>
+                  <div class="preview-stat-val" id="prev-to-run">0</div>
+                </div>
+                <div class="preview-stat">
+                  <div class="preview-stat-label">Bereits erledigt</div>
+                  <div class="preview-stat-val" id="prev-skipped">0</div>
+                </div>
+                <div class="preview-stat">
+                  <div class="preview-stat-label">Max. SERP-Treffer</div>
+                  <div class="preview-stat-val" id="prev-results">0</div>
+                </div>
+                <div class="preview-stat">
+                  <div class="preview-stat-label">Geschätzte Kosten</div>
+                  <div class="preview-stat-val" id="prev-cost">$0.0000</div>
+                </div>
+              </div>
 
-            <div class="field-block">
-              <label for="campaign-regions">2. Regionen (leer = deutschlandweit für maximale Treffer)</label>
-              <input
-                type="text"
-                id="campaign-regions"
-                class="full-width"
-                placeholder="Leer = Deutschlandweit, oder z. B.: Speyer, Mannheim, Heidelberg"
-              />
-            </div>
+              <div class="preview-queries">
+                <strong>Geplante Suchbegriffe (Vorschau):</strong>
+                <ul id="prev-sample-list">
+                  <li>Bitte mindestens eine Branche wählen.</li>
+                </ul>
+              </div>
 
+              <button type="button" class="btn btn-launch" id="btn-launch-campaign" disabled>
+                Schritt 1: Suche starten
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-goto-step-2" style="width:100%;">
+                Weiter zu Schritt 2 (Websites analysieren) →
+              </button>
+            </aside>
+          </div>
+        </section>
+
+        <!-- Query History -->
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Bisher ausgeführte Suchanfragen (<span id="queries-count">0</span>)</h2>
+              <span class="muted" id="kpi-domains-sub">Aktiv: – · Gesperrt: – · Unerreichbar: –</span>
+              <span class="muted" id="kpi-cpql-sub" style="margin-left:10px;">Kosten: <strong id="kpi-total-cost">–</strong></span>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm" id="btn-cancel-discovery-tab">
+              Wartende DataForSEO-Jobs abbrechen
+            </button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Suchanfrage</th>
+                  <th>Provider</th>
+                  <th>Läufe</th>
+                  <th>Domains</th>
+                  <th>Erkannte Shops</th>
+                  <th>Qual. Leads</th>
+                  <th>Kosten</th>
+                  <th>CPQL</th>
+                </tr>
+              </thead>
+              <tbody id="queries-tbody">
+                <tr><td colspan="8" class="muted">Noch keine Suchanfragen gespeichert.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- UNTERSEITE 2: WEBSITES ANALYSIEREN -->
+      <div id="discovery-step-2" class="step-subview">
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Schritt 2: Gespeicherte Websites analysieren</h2>
+              <span class="muted">Der Crawler untersucht Startseite, Impressum, Versand, Retouren und Produktseiten der gefundenen Domains.</span>
+            </div>
+          </div>
+
+          <div class="step-kpi-grid">
+            <div class="step-kpi-box">
+              <div class="label">Offen zur Analyse</div>
+              <div class="val" id="step2-kpi-unanalyzed">–</div>
+            </div>
+            <div class="step-kpi-box">
+              <div class="label">Bereits profiliert</div>
+              <div class="val" id="step2-kpi-profiled">–</div>
+            </div>
+            <div class="step-kpi-box">
+              <div class="label">Erkannte Onlineshops</div>
+              <div class="val" id="kpi-shops-detected">–</div>
+            </div>
+            <div class="step-kpi-box">
+              <div class="label">Gecrawlte Websites</div>
+              <div class="val" id="step2-kpi-crawled">–</div>
+            </div>
+          </div>
+
+          <div class="muted" id="kpi-shops-sub" style="margin-bottom:14px;">
+            Erkennt automatisch Shopsystem (Shopify, Shopware, WooCommerce, JTL), geschätzte SKU-Anzahl, monatliches Bestellvolumen, Versanddienstleister und Fulfillment-Status.
+          </div>
+
+          <div class="step-action-bar">
+            <div class="controls-row" style="align-items:center;">
+              <label for="step2-batch-limit" style="font-size:0.84rem;font-weight:600;color:var(--text-muted);">Batch-Größe:</label>
+              <select id="step2-batch-limit" style="min-width:130px;">
+                <option value="25">25 Shops</option>
+                <option value="50" selected>50 Shops</option>
+                <option value="100">100 Shops</option>
+                <option value="250">250 Shops</option>
+              </select>
+              <button type="button" class="btn btn-primary" id="btn-batch-enrich">
+                Schritt 2: Websites analysieren starten
+              </button>
+            </div>
             <div class="controls-row">
-              <div class="field">
-                <label>3. Such-Intents</label>
-                <div id="intent-chips" class="chip-group" style="margin-top:0;"></div>
-              </div>
-              <div class="field">
-                <label for="campaign-depth">Treffer pro Query</label>
-                <select id="campaign-depth">
-                  <option value="30">30 Treffer (~$0.0050)</option>
-                  <option value="50" selected>50 Treffer – Empfohlen (~$0.0080)</option>
-                  <option value="100">100 Treffer – Max (~$0.0155)</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="campaign-provider">Provider</label>
-                <select id="campaign-provider">
-                  <option value="dataforseo" selected>DataForSEO (Google DE)</option>
-                  <option value="mock">Mock (Test / $0.00)</option>
-                </select>
-              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-back-step-1">
+                ← Zurück zu Schritt 1
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-goto-step-3">
+                Weiter zu Schritt 3 (Bewerten) →
+              </button>
             </div>
+          </div>
+        </section>
+      </div>
 
-            <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 4px;">
-              <label class="checkbox-inline">
-                <input type="checkbox" id="campaign-skip-existing" checked />
-                <strong>Bereits ausgeführte Queries überspringen</strong> (verhindert doppelte Kosten)
-              </label>
-              <label class="checkbox-inline">
-                <input type="checkbox" id="campaign-auto-enrich" />
-                Direkt automatisch Schritt 2 &amp; 3 mitstarten (optional – empfohlen: Schritte getrennt ausführen)
-              </label>
+      <!-- UNTERSEITE 3: LEADS BEWERTEN -->
+      <div id="discovery-step-3" class="step-subview">
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Schritt 3: Analysierte Shops bewerten &amp; einordnen</h2>
+              <span class="muted">Berechnet Fit-, Intent-, Confidence-Score und geschätztes monatliches Umsatzpotenzial anhand deines Wunschprofils.</span>
             </div>
           </div>
 
-          <!-- Live Cost & Scope Preview Card -->
-          <aside class="preview-box" aria-label="Kostenvorschau">
-            <h3>Kostenvorschau &amp; Umfang</h3>
-            <div class="preview-stat-grid">
-              <div class="preview-stat">
-                <div class="preview-stat-label">Neue Queries</div>
-                <div class="preview-stat-val" id="prev-to-run">0</div>
-              </div>
-              <div class="preview-stat">
-                <div class="preview-stat-label">Bereits erledigt</div>
-                <div class="preview-stat-val" id="prev-skipped">0</div>
-              </div>
-              <div class="preview-stat">
-                <div class="preview-stat-label">Max. SERP-Treffer</div>
-                <div class="preview-stat-val" id="prev-results">0</div>
-              </div>
-              <div class="preview-stat">
-                <div class="preview-stat-label">Geschätzte Kosten</div>
-                <div class="preview-stat-val" id="prev-cost">$0.0000</div>
-              </div>
+          <div class="step-kpi-grid">
+            <div class="step-kpi-box">
+              <div class="label">Profilierte Shops</div>
+              <div class="val" id="step3-kpi-profiled">–</div>
             </div>
-
-            <div class="preview-queries">
-              <strong>Geplante Suchbegriffe (Vorschau):</strong>
-              <ul id="prev-sample-list">
-                <li>Bitte mindestens eine Branche wählen.</li>
-              </ul>
+            <div class="step-kpi-box">
+              <div class="label">Bereits bewertet</div>
+              <div class="val" id="step3-kpi-scored">–</div>
             </div>
+            <div class="step-kpi-box">
+              <div class="label">Qualifiziert (Tier A/B)</div>
+              <div class="val" id="step3-kpi-qualified">–</div>
+            </div>
+          </div>
 
-            <button type="button" class="btn btn-launch" id="btn-launch-campaign" disabled>
-              Einmalige Shop-Suche starten
+          <div class="step-action-bar">
+            <div class="controls-row">
+              <button type="button" class="btn btn-primary" id="btn-step3-rescore">
+                Schritt 3: Alle Shops jetzt bewerten
+              </button>
+              <button type="button" class="btn btn-secondary" id="btn-step3-to-leads">
+                Fertig: Zu den Leads &amp; CRM-Export →
+              </button>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-back-step-2">
+              ← Zurück zu Schritt 2
             </button>
-          </aside>
-        </div>
-      </section>
-
-      <!-- Query History -->
-      <section class="panel">
-        <div class="panel-header">
-          <div>
-            <h2 class="panel-title">Bisher ausgeführte Suchanfragen (<span id="queries-count">0</span>)</h2>
-            <span class="muted">Transparenter Überblick über bereits bezahlte Suchen und deren Ausbeute</span>
           </div>
-          <button type="button" class="btn btn-danger btn-sm" id="btn-cancel-discovery-tab">
-            Wartende DataForSEO-Jobs abbrechen
-          </button>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Suchanfrage</th>
-                <th>Provider</th>
-                <th>Läufe</th>
-                <th>Domains</th>
-                <th>Erkannte Shops</th>
-                <th>Qual. Leads</th>
-                <th>Kosten</th>
-                <th>CPQL</th>
-              </tr>
-            </thead>
-            <tbody id="queries-tbody">
-              <tr><td colspan="8" class="muted">Noch keine Suchanfragen gespeichert.</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
     <!-- ================================================================ -->
     <!-- VIEW 3: PROFIL & INTEGRATIONEN                                   -->
@@ -1948,7 +2095,7 @@
           sampleEl.innerHTML =
             prev.sample_queries.map((q) => `<li>${escapeHtml(q)}</li>`).join("") + more;
           launchBtn.disabled = false;
-          launchBtn.textContent = `Einmalige Suche starten (${prev.queries_to_run} Queries · ~$${Number(prev.estimated_cost_usd).toFixed(4)})`;
+          launchBtn.textContent = `Schritt 1: Suche starten (${prev.queries_to_run} Queries · ~$${Number(prev.estimated_cost_usd).toFixed(4)})`;
         }
       } catch (err) {
         sampleEl.innerHTML = `<li>Vorschau-Fehler: ${escapeHtml(err.message)}</li>`;
@@ -1993,6 +2140,22 @@
       }
     }
 
+    function switchDiscoveryStep(stepNum) {
+      const target = String(stepNum);
+      document.querySelectorAll(".step-tab").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.step === target);
+      });
+      document.querySelectorAll(".step-subview").forEach((el) => {
+        el.classList.toggle("active", el.id === `discovery-step-${target}`);
+      });
+      loadPipelineWorkflowStatus();
+      loadOverview();
+      if (target === "1") {
+        refreshCampaignPreview();
+        loadQueriesHistory();
+      }
+    }
+
     async function loadPipelineWorkflowStatus() {
       try {
         const st = await fetchJson("/api/v1/pipeline/status");
@@ -2009,10 +2172,24 @@
         const s2Count = document.getElementById("step2-profiled-count");
         if (s2Count) s2Count.textContent = `${st.entities_profiled} profiliert`;
 
+        const s2KpiUn = document.getElementById("step2-kpi-unanalyzed");
+        if (s2KpiUn) s2KpiUn.textContent = st.entities_unanalyzed;
+        const s2KpiProf = document.getElementById("step2-kpi-profiled");
+        if (s2KpiProf) s2KpiProf.textContent = st.entities_profiled;
+        const s2KpiCrawled = document.getElementById("step2-kpi-crawled");
+        if (s2KpiCrawled) s2KpiCrawled.textContent = st.entities_crawled;
+
         const s3Badge = document.getElementById("step3-qualified-badge");
         if (s3Badge) s3Badge.textContent = `${st.qualified_leads} qualifiziert`;
         const s3Count = document.getElementById("step3-scored-count");
         if (s3Count) s3Count.textContent = `${st.leads_scored} bewertet`;
+
+        const s3KpiProf = document.getElementById("step3-kpi-profiled");
+        if (s3KpiProf) s3KpiProf.textContent = st.entities_profiled;
+        const s3KpiScored = document.getElementById("step3-kpi-scored");
+        if (s3KpiScored) s3KpiScored.textContent = st.leads_scored;
+        const s3KpiQual = document.getElementById("step3-kpi-qualified");
+        if (s3KpiQual) s3KpiQual.textContent = st.qualified_leads;
       } catch (_err) {
         // Optional
       }
@@ -2029,10 +2206,8 @@
 
       const shopsEl = document.getElementById("kpi-shops-detected");
       if (shopsEl) shopsEl.textContent = data.shops_detected;
-      const shopsSubEl = document.getElementById("kpi-shops-sub");
-      if (shopsSubEl) {
-        shopsSubEl.innerHTML = `Erkannte Shops: <strong id="kpi-shops-detected">${escapeHtml(data.shops_detected)}</strong> · Gecrawlt: ${data.entities_crawled} · Profiliert: ${data.entities_profiled}`;
-      }
+      const crawledEl = document.getElementById("step2-kpi-crawled");
+      if (crawledEl) crawledEl.textContent = data.entities_crawled;
 
       document.getElementById("nav-leads-badge").textContent = data.qualified_leads_total;
       const t = data.leads_by_tier || {};
@@ -3052,7 +3227,18 @@
 
     document.getElementById("category-search").addEventListener("input", renderChips);
 
-    document.getElementById("step1-dfs-badge").addEventListener("click", () => switchTab("profile"));
+    document.querySelectorAll(".step-tab").forEach((btn) => {
+      btn.addEventListener("click", () => switchDiscoveryStep(btn.dataset.step));
+    });
+    document.getElementById("btn-goto-step-2").addEventListener("click", () => switchDiscoveryStep(2));
+    document.getElementById("btn-back-step-1").addEventListener("click", () => switchDiscoveryStep(1));
+    document.getElementById("btn-goto-step-3").addEventListener("click", () => switchDiscoveryStep(3));
+    document.getElementById("btn-back-step-2").addEventListener("click", () => switchDiscoveryStep(2));
+
+    document.getElementById("step1-dfs-badge").addEventListener("click", (e) => {
+      e.stopPropagation();
+      switchTab("profile");
+    });
 
     document.getElementById("btn-step3-to-leads").addEventListener("click", () => switchTab("leads"));
 
