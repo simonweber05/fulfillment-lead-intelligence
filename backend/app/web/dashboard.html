@@ -29,6 +29,99 @@
       --shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
     }
 
+    :root[data-theme="dark"] {
+      --bg: #0b1220;
+      --surface: #111827;
+      --surface-muted: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --primary-soft: rgba(59, 130, 246, 0.16);
+      --success-bg: rgba(22, 163, 74, 0.2);
+      --success-text: #86efac;
+      --info-bg: rgba(37, 99, 235, 0.22);
+      --info-text: #93c5fd;
+      --warn-bg: rgba(217, 119, 6, 0.22);
+      --warn-text: #fcd34d;
+      --danger-bg: rgba(220, 38, 38, 0.22);
+      --danger-text: #fca5a5;
+      --neutral-bg: #334155;
+      --neutral-text: #cbd5e1;
+      --shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+
+    :root[data-theme="dark"] input[type="text"],
+    :root[data-theme="dark"] input[type="number"],
+    :root[data-theme="dark"] input[type="email"],
+    :root[data-theme="dark"] input[type="password"],
+    :root[data-theme="dark"] select,
+    :root[data-theme="dark"] textarea {
+      background: #0f172a;
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    :root[data-theme="dark"] .btn-secondary {
+      background: #1e293b;
+      color: var(--text);
+      border-color: #475569;
+    }
+
+    :root[data-theme="dark"] .btn-secondary:hover {
+      background: #334155;
+    }
+
+    :root[data-theme="dark"] .filter-pill,
+    :root[data-theme="dark"] .chip {
+      background: #0f172a;
+      border-color: #475569;
+      color: var(--text);
+    }
+
+    :root[data-theme="dark"] .lead-card.selected {
+      background: rgba(59, 130, 246, 0.12);
+    }
+
+    :root[data-theme="dark"] .lead-card-foot {
+      border-top-color: var(--border);
+    }
+
+    :root[data-theme="dark"] tbody tr:hover {
+      background: rgba(148, 163, 184, 0.08);
+    }
+
+    :root[data-theme="dark"] .step-tab.active {
+      background: rgba(59, 130, 246, 0.14);
+    }
+
+    :root[data-theme="dark"] .step-tab:hover {
+      background: #1e293b;
+    }
+
+    :root[data-theme="dark"] .queue-banner {
+      background: rgba(37, 99, 235, 0.16);
+      border-color: #1d4ed8;
+      color: #dbeafe;
+    }
+
+    :root[data-theme="dark"] .rev-box {
+      background: rgba(22, 163, 74, 0.14);
+      border-color: #166534;
+    }
+
+    :root[data-theme="dark"] .integration-card.connected {
+      background: rgba(22, 163, 74, 0.14);
+      border-color: #166534;
+    }
+
+    :root[data-theme="dark"] .uwg-note {
+      background: rgba(217, 119, 6, 0.16);
+      border-color: #92400e;
+      color: #fde68a;
+    }
+
     * { box-sizing: border-box; }
 
     body {
@@ -1872,6 +1965,29 @@
     </nav>
 
     <div class="header-actions">
+      <button
+        type="button"
+        id="btn-theme-toggle"
+        class="icon-btn"
+        aria-label="Dark Mode umschalten"
+        title="Dark Mode umschalten"
+        data-tooltip="Dark Mode"
+      >
+        <svg id="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        </svg>
+        <svg id="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+          <circle cx="12" cy="12" r="5" />
+          <line x1="12" y1="1" x2="12" y2="3" />
+          <line x1="12" y1="21" x2="12" y2="23" />
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+          <line x1="1" y1="12" x2="3" y2="12" />
+          <line x1="21" y1="12" x2="23" y2="12" />
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+        </svg>
+      </button>
       <button
         type="button"
         id="btn-refresh"
@@ -4716,6 +4832,30 @@
           }
         }
       }
+    });
+
+    function applyTheme(theme) {
+      const isDark = theme === "dark";
+      document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
+      const moon = document.getElementById("theme-icon-moon");
+      const sun = document.getElementById("theme-icon-sun");
+      const btn = document.getElementById("btn-theme-toggle");
+      if (moon) moon.style.display = isDark ? "none" : "block";
+      if (sun) sun.style.display = isDark ? "block" : "none";
+      if (btn) {
+        const label = isDark ? "Light Mode aktivieren" : "Dark Mode aktivieren";
+        btn.setAttribute("aria-label", label);
+        btn.setAttribute("title", label);
+        btn.setAttribute("data-tooltip", isDark ? "Light Mode" : "Dark Mode");
+      }
+    }
+
+    applyTheme(localStorage.getItem("fli_theme") === "dark" ? "dark" : "light");
+
+    document.getElementById("btn-theme-toggle").addEventListener("click", () => {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      localStorage.setItem("fli_theme", next);
+      applyTheme(next);
     });
 
     checkAuthOnLoad();

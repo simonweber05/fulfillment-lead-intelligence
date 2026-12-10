@@ -244,3 +244,5 @@ def test_dashboard_serves_html_ui() -> None:
         assert "copy-btn" in resp.text
         assert "closeLeadDrawer" in resp.text
         assert 'aria-label="Schließen (Esc)"' in resp.text
+        assert "btn-theme-toggle" in resp.text
+        assert 'data-theme="dark"' in resp.text
