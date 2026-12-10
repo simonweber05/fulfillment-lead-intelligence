@@ -204,7 +204,10 @@ def test_analytics_overview_aggregates_funnel_tiers_platforms_and_cpql() -> None
         search_hit = client.get("/api/v1/scoring/leads", params={"search": "kerzen"})
         assert search_hit.status_code == 200
         assert search_hit.json()["total"] == 1
-        assert search_hit.json()["items"][0]["registrable_domain"] == "pfalz-kerzen-shop.de"
+        hit_item = search_hit.json()["items"][0]
+        assert hit_item["registrable_domain"] == "pfalz-kerzen-shop.de"
+        assert "+49 6232 987654" in hit_item["contact_phones"]
+        assert "decision_makers_count" in hit_item
 
         search_miss = client.get("/api/v1/scoring/leads", params={"search": "nichtexistentxyz"})
         assert search_miss.status_code == 200
@@ -236,3 +239,6 @@ def test_dashboard_serves_html_ui() -> None:
         assert "leads-compact-table" in resp.text
         assert "skeleton-card" in resp.text
         assert "setButtonLoading" in resp.text
+        assert "score-meter-track" in resp.text
+        assert "contact-badges" in resp.text
+        assert "copy-btn" in resp.text

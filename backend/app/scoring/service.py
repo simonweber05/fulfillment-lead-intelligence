@@ -389,6 +389,8 @@ class LeadScoringService:
                 postal_code=profile.postal_code,
                 city=profile.city,
                 contact_emails=list(profile.contact_emails),
+                contact_phones=list(profile.contact_phones or []),
+                decision_makers_count=len(profile.decision_makers or []),
                 shipping_carriers=list(profile.shipping_carriers),
                 fulfillment_status=profile.fulfillment_status,
                 parcel_volume_range=profile.parcel_volume_range,

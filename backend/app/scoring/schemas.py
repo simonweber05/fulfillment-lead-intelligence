@@ -67,6 +67,8 @@ class LeadListItemRead(BaseModel):
     postal_code: str | None
     city: str | None
     contact_emails: list[str] = Field(default_factory=list)
+    contact_phones: list[str] = Field(default_factory=list)
+    decision_makers_count: int = 0
     shipping_carriers: list[str] = Field(default_factory=list)
     fulfillment_status: str = "unknown"
     parcel_volume_range: str = "unknown"

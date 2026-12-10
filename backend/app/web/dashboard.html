@@ -1559,6 +1559,84 @@
       color: var(--success-text);
     }
 
+    .score-meter {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 3px;
+    }
+
+    .score-meter-track {
+      width: 110px;
+      height: 7px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .score-meter-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+
+    .score-meter-fill.score-high { background: #16a34a; }
+    .score-meter-fill.score-mid { background: #2563eb; }
+    .score-meter-fill.score-low { background: #d97706; }
+    .score-meter-fill.score-min { background: #94a3b8; }
+
+    .contact-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 5px;
+    }
+
+    .contact-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      color: var(--text-muted);
+    }
+
+    .contact-chip.ready {
+      background: var(--success-bg);
+      color: var(--success-text);
+      border-color: #bbf7d0;
+    }
+
+    .contact-chip.info {
+      background: var(--info-bg);
+      color: var(--info-text);
+      border-color: #bfdbfe;
+    }
+
+    .copy-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      margin-left: 4px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text-muted);
+      cursor: pointer;
+      vertical-align: middle;
+    }
+
+    .copy-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+
     .lead-specs {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
@@ -3285,6 +3363,22 @@
               : `<div class="muted">Umsatz: Volumen unbekannt</div>`;
 
           const isSelected = selectedLeadIds.has(lead.web_entity_public_id);
+          const scoreNum = Math.max(0, Math.min(100, Number(lead.total_score || 0)));
+          const scoreTone = scoreNum >= 75 ? "score-high" : scoreNum >= 60 ? "score-mid" : scoreNum >= 40 ? "score-low" : "score-min";
+          const hasEmail = (lead.contact_emails || []).length > 0;
+          const hasPhone = (lead.contact_phones || []).length > 0;
+          const dmCount = Number(lead.decision_makers_count || 0);
+          const contactBadgesHtml = `
+            <div class="contact-badges">
+              <span class="contact-chip ${hasEmail ? "ready" : ""}" title="${hasEmail ? escapeHtml(lead.contact_emails[0]) : "Keine E-Mail erkannt"}">
+                ${hasEmail ? "✓" : "–"} E-Mail
+              </span>
+              <span class="contact-chip ${hasPhone ? "ready" : ""}" title="${hasPhone ? escapeHtml(lead.contact_phones[0]) : "Keine Telefonnummer erkannt"}">
+                ${hasPhone ? "✓" : "–"} Telefon
+              </span>
+              ${dmCount > 0 ? `<span class="contact-chip info">✓ ${dmCount} Entscheider</span>` : ""}
+            </div>
+          `;
           return `
             <article class="lead-card${isSelected ? " selected" : ""}" data-entity-id="${escapeHtml(lead.web_entity_public_id)}">
               <div class="lead-card-top">
@@ -3308,13 +3402,19 @@
                         ${escapeHtml(lead.registrable_domain)}
                       </a>
                     </div>
+                    ${contactBadgesHtml}
                   </div>
                 </div>
                 <div class="lead-score-box">
                   ${revHtml}
                   <div style="font-size:0.86rem;">
-                    <strong>Score ${escapeHtml(Number(lead.total_score).toFixed(1))}/100</strong>${deltaHtml}
+                    <strong>Score ${escapeHtml(scoreNum.toFixed(1))}/100</strong>${deltaHtml}
                     <span class="muted"> · Fit ${Number(lead.fit_score || 0).toFixed(0)} · Int ${Number(lead.intent_score || 0).toFixed(0)} · Conf ${Number(lead.confidence_score || 0).toFixed(0)}</span>
+                  </div>
+                  <div class="score-meter" aria-label="Score ${scoreNum.toFixed(0)} von 100">
+                    <div class="score-meter-track">
+                      <div class="score-meter-fill ${scoreTone}" style="width:${scoreNum}%;"></div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -3385,6 +3485,11 @@
           `;
         })
         .join("");
+    }
+
+    function copyBtnHtml(value, label) {
+      if (!value) return "";
+      return `<button type="button" class="copy-btn" data-copy-value="${escapeHtml(value)}" title="${escapeHtml(label)} kopieren" aria-label="${escapeHtml(label)} kopieren"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>`;
     }
 
     async function inspectLead(entityId, domainName) {
@@ -3559,7 +3664,7 @@
             <div class="meta-grid">
               <div><strong>Firma:</strong> ${escapeHtml(profile.legal_name || "–")}</div>
               <div><strong>Rechtsform:</strong> ${escapeHtml(profile.legal_form || "–")}</div>
-              <div><strong>USt-IdNr.:</strong> ${escapeHtml(profile.vat_id || "–")}</div>
+              <div><strong>USt-IdNr.:</strong> ${escapeHtml(profile.vat_id || "–")}${copyBtnHtml(profile.vat_id, "USt-IdNr.")}</div>
               <div><strong>Register:</strong> ${escapeHtml([profile.registration_court, profile.registration_number].filter(Boolean).join(", ") || "–")}</div>
               <div><strong>Adresse:</strong> ${escapeHtml([profile.postal_code, profile.city, profile.country_code].filter(Boolean).join(" ") || "–")}</div>
               <div><strong>Unterschiedliche SKUs:</strong> ${escapeHtml(profile.estimated_sku_count ? `~${profile.estimated_sku_count} SKUs` : (profile.estimated_sku_bucket || "unknown"))} ${evBadge(profile.sku_count_evidence_type)}</div>
@@ -3569,8 +3674,8 @@
               <div><strong>Carrier:</strong> ${escapeHtml((profile.shipping_carriers || []).join(", ") || "–")}</div>
               <div><strong>Marktplätze:</strong> ${escapeHtml((profile.marketplaces || []).join(", ") || "–")}</div>
               <div><strong>Entscheider:</strong> ${escapeHtml((profile.decision_makers || []).map((d) => `${d.name} (${d.role})`).join(", ") || "–")}</div>
-              <div><strong>E-Mails:</strong> ${escapeHtml((profile.contact_emails || []).join(", ") || "–")}</div>
-              <div><strong>Telefon:</strong> ${escapeHtml((profile.contact_phones || []).join(", ") || "–")}</div>
+              <div><strong>E-Mails:</strong> ${escapeHtml((profile.contact_emails || []).join(", ") || "–")}${copyBtnHtml((profile.contact_emails || [])[0] || "", "E-Mail")}</div>
+              <div><strong>Telefon:</strong> ${escapeHtml((profile.contact_phones || []).join(", ") || "–")}${copyBtnHtml((profile.contact_phones || [])[0] || "", "Telefonnummer")}</div>
               <div style="grid-column: 1 / -1;"><strong>Wachstumssignale:</strong> ${growthHtml}</div>
             </div>
             <div class="uwg-note">
@@ -4510,6 +4615,18 @@
           excludeBtn.dataset.entityId,
           excludeBtn.dataset.domain
         );
+      }
+    });
+
+    document.getElementById("drawer-content").addEventListener("click", async (event) => {
+      const copyBtn = event.target.closest(".copy-btn[data-copy-value]");
+      if (!copyBtn) return;
+      const val = copyBtn.dataset.copyValue;
+      try {
+        await navigator.clipboard.writeText(val);
+        showToast(`Kopiert: ${val}`, "info");
+      } catch (_err) {
+        showToast(`Kopieren fehlgeschlagen.`, "error");
       }
     });
 
