@@ -250,6 +250,95 @@ class LeadScoringService:
             score=updated_score,
         )
 
+    def rescore_all_leads(self, *, limit: int = 2000) -> dict[str, object]:
+        """
+        Bewertet alle vorhandenen EntityProfiles mit dem aktuell aktiven ICP-Profil
+        und Preismodell neu (ohne neue Crawls/Extraktionen).
+        """
+        active_profile_key, active_profile_config = self._icp_profiles.get_active_config()
+        pricing_cfg = self._pricing.ensure_active_config()
+        targets = self._repo.list_all_scoring_targets(limit=limit)
+        scored_at = datetime.now(timezone.utc)
+
+        tier_counts: dict[str, int] = {
+            "A": 0,
+            "B": 0,
+            "C": 0,
+            "D": 0,
+            "disqualified": 0,
+        }
+        rescored = 0
+
+        try:
+            for web_entity, domain, profile, has_active_exclusion in targets:
+                scoring_input = ScoringInput(
+                    domain_lifecycle_status=domain.lifecycle_status,
+                    has_active_exclusion=has_active_exclusion,
+                    is_ecommerce_shop=profile.is_ecommerce_shop,
+                    shop_confidence=profile.shop_confidence,
+                    detected_platform=profile.detected_platform,
+                    is_german_relevant=profile.is_german_relevant,
+                    legal_form=profile.legal_form,
+                    vat_id=profile.vat_id,
+                    registration_number=profile.registration_number,
+                    postal_code=profile.postal_code,
+                    city=profile.city,
+                    contact_emails=list(profile.contact_emails),
+                    contact_phones=list(profile.contact_phones),
+                    decision_makers=list(profile.decision_makers or []),
+                    shipping_carriers=list(profile.shipping_carriers),
+                    fulfillment_signals=dict(profile.fulfillment_signals),
+                    fulfillment_status=profile.fulfillment_status,
+                    fulfillment_status_evidence_type=profile.fulfillment_status_evidence_type,
+                    daily_parcel_volume=profile.daily_parcel_volume,
+                    parcel_volume_range=profile.parcel_volume_range,
+                    parcel_volume_evidence_type=profile.parcel_volume_evidence_type,
+                    estimated_monthly_orders=profile.estimated_monthly_orders,
+                    monthly_order_range=profile.monthly_order_range,
+                    monthly_order_evidence_type=profile.monthly_order_evidence_type,
+                    estimated_sku_count=profile.estimated_sku_count,
+                    sku_count_evidence_type=profile.sku_count_evidence_type,
+                    warehouse_type=profile.warehouse_type,
+                    return_process=profile.return_process,
+                    marketplaces=list(profile.marketplaces or []),
+                    growth_signals=list(profile.growth_signals or []),
+                    estimated_sku_bucket=profile.estimated_sku_bucket,
+                )
+                result = evaluate_icp_score(scoring_input, profile_config=active_profile_config)
+                revenue = calculate_revenue_potential(
+                    daily_parcel_volume=profile.daily_parcel_volume,
+                    parcel_volume_range=profile.parcel_volume_range,
+                    estimated_monthly_orders=profile.estimated_monthly_orders,
+                    monthly_order_range=profile.monthly_order_range,
+                    working_days_per_month=pricing_cfg.working_days_per_month,
+                    pick_pack_fee_eur=pricing_cfg.pick_pack_fee_eur,
+                    monthly_storage_fee_eur=pricing_cfg.monthly_storage_fee_eur,
+                    monthly_base_fee_eur=pricing_cfg.monthly_base_fee_eur,
+                    target_monthly_revenue_eur=pricing_cfg.target_monthly_revenue_eur,
+                )
+                self._repo.save_lead_score(
+                    domain=domain,
+                    web_entity=web_entity,
+                    profile=profile,
+                    result=result,
+                    scored_at=scored_at,
+                    icp_profile_key=active_profile_key,
+                    revenue=revenue,
+                )
+                if result.tier in tier_counts:
+                    tier_counts[result.tier] += 1
+                rescored += 1
+            self._db.commit()
+        except Exception:
+            self._db.rollback()
+            raise
+
+        return {
+            "rescored_count": rescored,
+            "icp_profile_key": active_profile_key,
+            "tier_counts": tier_counts,
+        }
+
     def get_score(self, web_entity_public_id: uuid.UUID) -> LeadScoreRead:
         lead_score, entity_uuid, profile_uuid = self._repo.get_score_by_web_entity_public_id(
             web_entity_public_id

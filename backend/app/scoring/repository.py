@@ -64,6 +64,42 @@ class ScoringRepository:
 
         return web_entity, domain, profile, exclusion_count > 0
 
+    def list_all_scoring_targets(
+        self,
+        *,
+        limit: int = 2000,
+    ) -> list[tuple[WebEntity, Domain, EntityProfile, bool]]:
+        stmt = (
+            select(WebEntity, Domain, EntityProfile)
+            .join(Domain, Domain.id == WebEntity.domain_id)
+            .join(EntityProfile, EntityProfile.web_entity_id == WebEntity.id)
+            .order_by(EntityProfile.id.asc())
+            .limit(limit)
+        )
+        rows = list(self._db.execute(stmt).all())
+        if not rows:
+            return []
+
+        now = datetime.now(timezone.utc)
+        excluded_domain_ids = set(
+            self._db.execute(
+                select(DomainExclusion.domain_id).where(
+                    DomainExclusion.scope.in_(("all", "sales")),
+                    DomainExclusion.revoked_at.is_(None),
+                    or_(
+                        DomainExclusion.expires_at.is_(None),
+                        DomainExclusion.expires_at > now,
+                    ),
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [
+            (r[0], r[1], r[2], r[1].id in excluded_domain_ids)
+            for r in rows
+        ]
+
     def save_lead_score(
         self,
         *,

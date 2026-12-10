@@ -134,3 +134,8 @@ def test_pricing_config_and_manual_qualification_overrides_recalculate_scores() 
         assert profile["estimated_monthly_orders"] == 1200
         assert profile["monthly_order_range"] == "500_1500"
         assert profile["estimated_sku_count"] == 180
+
+        # 6. Batch rescore-all bewertet alle Profile sofort mit aktuellem ICP/Preismodell neu
+        rescore_all = client.post("/api/v1/scoring/rescore-all")
+        assert rescore_all.status_code == 200
+        assert rescore_all.json()["rescored_count"] == 1

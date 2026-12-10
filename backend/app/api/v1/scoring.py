@@ -171,6 +171,14 @@ def update_entity_qualification(
         ) from exc
 
 
+@router.post("/rescore-all")
+def rescore_all_leads(
+    limit: int = Query(default=2000, ge=1, le=5000),
+    service: LeadScoringService = Depends(get_lead_scoring_service),
+) -> dict[str, object]:
+    return service.rescore_all_leads(limit=limit)
+
+
 @router.get("/pricing-config", response_model=PricingConfigRead)
 def get_pricing_config(
     service: PricingConfigService = Depends(get_pricing_config_service),
