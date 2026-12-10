@@ -31,7 +31,21 @@ async def _process_job(
         job.max_attempts,
     )
     try:
-        result = await execute_job(job, ctx)
+        result = await asyncio.wait_for(execute_job(job, ctx), timeout=120.0)
+    except TimeoutError:
+        next_status = await ctx.queue.nack(
+            job,
+            raw_json,
+            error="Job-Timeout nach 120 Sekunden überschritten",
+            retryable=True,
+            retry_delay_seconds=15 * job.attempt,
+        )
+        logger.warning(
+            "Job Timeout: job_id=%s type=%s status=%s",
+            job.job_id,
+            job.job_type,
+            next_status,
+        )
     except RetryableJobError as exc:
         next_status = await ctx.queue.nack(
             job,
@@ -87,7 +101,7 @@ async def _heartbeat_loop(
 async def run_worker_loop(
     *,
     stop_event: asyncio.Event | None = None,
-    enable_periodic_dispatch: bool = True,
+    enable_periodic_dispatch: bool = False,
     concurrency: int | None = None,
 ) -> None:
     shutdown_event = stop_event or asyncio.Event()
@@ -106,6 +120,16 @@ async def run_worker_loop(
 
     last_dispatch_monotonic = 0.0
     active_tasks: set[asyncio.Task[None]] = set()
+
+    if await queue.count_active_workers() == 0:
+        reclaimed = await queue.reclaim_stale_processing()
+        if reclaimed > 0:
+            logger.info("Verwaiste processing-Jobs zurück in Queue verschoben: count=%s", reclaimed)
+        await queue.cancel_queued_jobs(
+            job_types={"discovery.dispatch_due"},
+            reason="Automatischer Scheduler-Job bereinigt",
+        )
+
     heartbeat_task = asyncio.create_task(_heartbeat_loop(queue, worker_id, shutdown_event))
 
     logger.info(

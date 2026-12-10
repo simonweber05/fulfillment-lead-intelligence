@@ -444,10 +444,38 @@ class RedisJobQueue:
                 continue
         return count
 
+    async def reclaim_stale_processing(self) -> int:
+        """
+        Verschiebt verwaiste Jobs aus `processing` zurück nach `pending`
+        (z. B. nach einem Worker-Neustart), damit keine Jobs hängen bleiben.
+        """
+        reclaimed = 0
+        proc_items = await self._redis.lrange(self.processing_key, 0, -1)
+        for raw_item in proc_items:
+            removed = await self._redis.lrem(self.processing_key, 1, raw_item)
+            if not removed:
+                continue
+            try:
+                job = JobMessage.model_validate_json(raw_item)
+                if job.job_type == "discovery.dispatch_due":
+                    if job.idempotency_key:
+                        await self._redis.delete(self._idempotency_key(job.idempotency_key))
+                    continue
+                await self._redis.lpush(self.pending_key, raw_item)
+                await self._redis.hset(
+                    self._job_key(job.job_id),
+                    mapping={
+                        "status": "queued",
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    },
+                )
+                reclaimed += 1
+            except Exception:
+                continue
+        return reclaimed
+
     async def queue_metrics(self) -> dict[str, int]:
-        pending_discovery = await self.count_queued_by_types(
-            {"discovery.run_query", "discovery.dispatch_due"}
-        )
+        pending_discovery = await self.count_queued_by_types({"discovery.run_query"})
         return {
             "pending": int(await self._redis.llen(self.pending_key)),
             "pending_discovery": pending_discovery,

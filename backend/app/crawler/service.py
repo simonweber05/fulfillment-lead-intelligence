@@ -155,6 +155,7 @@ class WebsiteCrawlerService:
                 fetch_duration_ms=home_res.duration_ms,
                 fetched_at=fetched_at,
             )
+            self._db.commit()
             pages_fetched = 1
 
             subpages = self._select_subpages(parsed_home.links, max_subpages=max_subpages)
@@ -195,6 +196,7 @@ class WebsiteCrawlerService:
                     fetch_duration_ms=sub_res.duration_ms,
                     fetched_at=datetime.now(timezone.utc),
                 )
+                self._db.commit()
                 pages_fetched += 1
 
             completed_at = datetime.now(timezone.utc)
