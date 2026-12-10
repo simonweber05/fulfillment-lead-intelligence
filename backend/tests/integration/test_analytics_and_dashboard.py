@@ -223,3 +223,5 @@ def test_dashboard_serves_html_ui() -> None:
         assert "/api/v1/pipeline/batch/enqueue-unanalyzed" in resp.text
         assert "leads-search-input" in resp.text
         assert "active-filter-chips" in resp.text
+        assert 'id="tab-btn-profile"' not in resp.text
+        assert 'id="btn-header-profile"' in resp.text

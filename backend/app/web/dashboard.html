@@ -1499,13 +1499,20 @@
 
     <nav class="nav-tabs" role="tablist" aria-label="Hauptnavigation">
       <button type="button" class="nav-tab active" data-tab="leads" id="tab-btn-leads">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
         Leads <span class="nav-count" id="nav-leads-badge">0</span>
       </button>
       <button type="button" class="nav-tab" data-tab="discovery" id="tab-btn-discovery">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
         Shop-Suche
-      </button>
-      <button type="button" class="nav-tab" data-tab="profile" id="tab-btn-profile">
-        Profil &amp; Integrationen
       </button>
     </nav>
 
@@ -1527,9 +1534,9 @@
         type="button"
         id="btn-header-profile"
         class="icon-btn"
-        aria-label="Mein Profil"
-        title="Mein Profil"
-        data-tooltip="Mein Profil"
+        aria-label="Profil &amp; Integrationen"
+        title="Profil &amp; Integrationen"
+        data-tooltip="Profil &amp; Integrationen"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="12" cy="8" r="4" />
@@ -3146,7 +3153,7 @@
     function updateHeaderProfileTooltip(fullName) {
       const btn = document.getElementById("btn-header-profile");
       if (!btn) return;
-      const label = fullName ? `Profil: ${fullName}` : "Mein Profil";
+      const label = fullName ? `Profil & Integrationen (${fullName})` : "Profil & Integrationen";
       btn.setAttribute("aria-label", label);
       btn.setAttribute("title", label);
       btn.setAttribute("data-tooltip", label);
