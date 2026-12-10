@@ -199,3 +199,95 @@ def test_api_enqueue_and_worker_handler_executes_discovery_job(test_namespace: s
         assert domains_resp.status_code == 200
         assert domains_resp.json()["total"] == 1
         assert domains_resp.json()["items"][0]["registrable_domain"] == "roesterei-speyer.de"
+
+
+def test_cancel_queued_dataforseo_jobs_preserves_other_jobs(test_namespace: str) -> None:
+    with SessionLocal() as db:
+        db.execute(
+            text(
+                """
+                INSERT INTO registry.discovery_providers (code, display_name, provider_type)
+                VALUES ('dataforseo', 'DataForSEO', 'serp_api')
+                ON CONFLICT (code) DO NOTHING;
+                """
+            )
+        )
+        db.commit()
+
+    app = create_app()
+    app.dependency_overrides[get_queue_namespace] = lambda: test_namespace
+
+    with TestClient(app) as client:
+        q_dfs = client.post(
+            "/api/v1/discovery/queries",
+            json={
+                "provider_code": "dataforseo",
+                "category": "Tee",
+                "region": "Speyer",
+                "intent": "Onlineshop",
+            },
+        )
+        assert q_dfs.status_code == 201
+        dfs_query_id = q_dfs.json()["query"]["public_id"]
+
+        q_mock = client.post(
+            "/api/v1/discovery/queries",
+            json={
+                "provider_code": "mock",
+                "category": "Tee",
+                "region": "Mannheim",
+                "intent": "Onlineshop",
+            },
+        )
+        assert q_mock.status_code == 201
+        mock_query_id = q_mock.json()["query"]["public_id"]
+
+        enq_dfs = client.post(f"/api/v1/discovery/queries/{dfs_query_id}/enqueue", json={"depth": 50})
+        enq_mock = client.post(f"/api/v1/discovery/queries/{mock_query_id}/enqueue", json={"depth": 10})
+        assert enq_dfs.status_code == 202
+        assert enq_mock.status_code == 202
+        dfs_job_id = enq_dfs.json()["job"]["job_id"]
+        mock_job_id = enq_mock.json()["job"]["job_id"]
+
+        # Auch einen nicht-Discovery-Job (Crawl) einreihen
+        async def _enqueue_crawl() -> str:
+            redis_client = redis_from_url(settings.redis_url, decode_responses=True)
+            try:
+                queue = RedisJobQueue(redis_client, namespace=test_namespace)
+                rec, _ = await queue.enqueue(
+                    "crawler.crawl_entity",
+                    {"web_entity_public_id": "00000000-0000-0000-0000-000000000001"},
+                )
+                return str(rec.job_id)
+            finally:
+                await redis_client.aclose()
+
+        crawl_job_id = asyncio.run(_enqueue_crawl())
+
+        metrics_before = client.get("/api/v1/jobs/metrics/summary").json()
+        assert metrics_before["pending"] == 3
+        assert metrics_before["pending_discovery"] == 2
+
+        # Nur DataForSEO-Jobs abbrechen
+        cancel_resp = client.post("/api/v1/jobs/cancel-discovery?provider_code=dataforseo")
+        assert cancel_resp.status_code == 200
+        cancel_data = cancel_resp.json()
+        assert cancel_data["cancelled_count"] == 1
+        assert cancel_data["cancelled_from_pending"] == 1
+        assert cancel_data["provider_filter"] == "dataforseo"
+        assert cancel_data["cancelled_job_ids"] == [dfs_job_id]
+
+        # DataForSEO-Job ist cancelled, Mock & Crawl bleiben queued
+        assert client.get(f"/api/v1/jobs/{dfs_job_id}").json()["status"] == "cancelled"
+        assert client.get(f"/api/v1/jobs/{mock_job_id}").json()["status"] == "queued"
+        assert client.get(f"/api/v1/jobs/{crawl_job_id}").json()["status"] == "queued"
+
+        # Einzel-Cancel für den Mock-Job
+        single_cancel = client.post(f"/api/v1/jobs/{mock_job_id}/cancel")
+        assert single_cancel.status_code == 200
+        assert single_cancel.json()["cancelled_count"] == 1
+        assert client.get(f"/api/v1/jobs/{mock_job_id}").json()["status"] == "cancelled"
+
+        metrics_after = client.get("/api/v1/jobs/metrics/summary").json()
+        assert metrics_after["pending"] == 1
+        assert metrics_after["pending_discovery"] == 0

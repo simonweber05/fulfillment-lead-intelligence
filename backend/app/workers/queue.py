@@ -21,6 +21,7 @@ JobStatus = Literal[
     "completed",
     "retrying",
     "dead_letter",
+    "cancelled",
 ]
 
 
@@ -192,6 +193,11 @@ class RedisJobQueue:
             return None
 
         job = JobMessage.model_validate_json(raw_json)
+        current_status = await self._redis.hget(self._job_key(job.job_id), "status")
+        if current_status == "cancelled":
+            await self._redis.lrem(self.processing_key, 1, raw_json)
+            return None
+
         now_iso = datetime.now(timezone.utc).isoformat()
         await self._redis.hset(
             self._job_key(job.job_id),
@@ -310,9 +316,103 @@ class RedisJobQueue:
             count += 1
         return count
 
+    async def cancel_queued_jobs(
+        self,
+        *,
+        job_types: set[str] | None = None,
+        job_ids: set[str] | None = None,
+        query_public_ids: set[str] | None = None,
+        reason: str = "Manuell abgebrochen",
+    ) -> dict[str, Any]:
+        """
+        Entfernt wartende (pending) und verzögerte (delayed) Jobs atomar aus Redis,
+        markiert sie als 'cancelled' und gibt Idempotency-Keys wieder frei.
+        """
+        now_iso = datetime.now(timezone.utc).isoformat()
+        cancelled_ids: list[str] = []
+        cancelled_pending = 0
+        cancelled_delayed = 0
+
+        def _matches(job: JobMessage) -> bool:
+            if job_ids is not None and str(job.job_id) not in job_ids:
+                return False
+            if job_types is not None and job.job_type not in job_types:
+                return False
+            if query_public_ids is not None:
+                raw_qid = job.payload.get("query_public_id")
+                if raw_qid is None or str(raw_qid) not in query_public_ids:
+                    return False
+            return True
+
+        async def _mark_cancelled(job: JobMessage) -> None:
+            await self._redis.hset(
+                self._job_key(job.job_id),
+                mapping={
+                    "status": "cancelled",
+                    "updated_at": now_iso,
+                    "last_error": reason[:1000],
+                },
+            )
+            if job.idempotency_key:
+                await self._redis.delete(self._idempotency_key(job.idempotency_key))
+            cancelled_ids.append(str(job.job_id))
+
+        pending_items = await self._redis.lrange(self.pending_key, 0, -1)
+        for raw_item in pending_items:
+            try:
+                job = JobMessage.model_validate_json(raw_item)
+            except Exception:
+                continue
+            if not _matches(job):
+                continue
+            removed = await self._redis.lrem(self.pending_key, 1, raw_item)
+            if removed:
+                cancelled_pending += 1
+                await _mark_cancelled(job)
+
+        delayed_items = await self._redis.zrange(self.delayed_key, 0, -1)
+        for raw_item in delayed_items:
+            try:
+                job = JobMessage.model_validate_json(raw_item)
+            except Exception:
+                continue
+            if not _matches(job):
+                continue
+            removed = await self._redis.zrem(self.delayed_key, raw_item)
+            if removed:
+                cancelled_delayed += 1
+                await _mark_cancelled(job)
+
+        return {
+            "cancelled_count": len(cancelled_ids),
+            "cancelled_from_pending": cancelled_pending,
+            "cancelled_from_delayed": cancelled_delayed,
+            "cancelled_job_ids": cancelled_ids,
+        }
+
+    async def count_queued_by_types(self, job_types: set[str]) -> int:
+        count = 0
+        for raw_item in await self._redis.lrange(self.pending_key, 0, -1):
+            try:
+                if JobMessage.model_validate_json(raw_item).job_type in job_types:
+                    count += 1
+            except Exception:
+                continue
+        for raw_item in await self._redis.zrange(self.delayed_key, 0, -1):
+            try:
+                if JobMessage.model_validate_json(raw_item).job_type in job_types:
+                    count += 1
+            except Exception:
+                continue
+        return count
+
     async def queue_metrics(self) -> dict[str, int]:
+        pending_discovery = await self.count_queued_by_types(
+            {"discovery.run_query", "discovery.dispatch_due"}
+        )
         return {
             "pending": int(await self._redis.llen(self.pending_key)),
+            "pending_discovery": pending_discovery,
             "processing": int(await self._redis.llen(self.processing_key)),
             "delayed": int(await self._redis.zcard(self.delayed_key)),
             "dead_letter": int(await self._redis.llen(self.dead_letter_key)),

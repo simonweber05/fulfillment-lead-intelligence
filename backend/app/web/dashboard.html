@@ -783,6 +783,9 @@
         <span id="queue-status-text">–</span>
       </div>
       <div class="controls-row">
+        <button type="button" class="btn btn-danger btn-sm" id="btn-cancel-discovery-banner" style="display:none;">
+          DataForSEO-Jobs abbrechen
+        </button>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-banner-to-leads">
           Zu den Leads wechseln →
         </button>
@@ -1078,8 +1081,13 @@
       <!-- Query History -->
       <section class="panel">
         <div class="panel-header">
-          <h2 class="panel-title">Bisher ausgeführte Suchanfragen (<span id="queries-count">0</span>)</h2>
-          <span class="muted">Transparenter Überblick über bereits bezahlte Suchen und deren Ausbeute</span>
+          <div>
+            <h2 class="panel-title">Bisher ausgeführte Suchanfragen (<span id="queries-count">0</span>)</h2>
+            <span class="muted">Transparenter Überblick über bereits bezahlte Suchen und deren Ausbeute</span>
+          </div>
+          <button type="button" class="btn btn-danger btn-sm" id="btn-cancel-discovery-tab">
+            Wartende DataForSEO-Jobs abbrechen
+          </button>
         </div>
         <div class="table-wrap">
           <table>
@@ -1328,11 +1336,18 @@
       try {
         const m = await fetchJson("/api/v1/jobs/metrics/summary");
         const active = (m.pending || 0) + (m.processing || 0) + (m.delayed || 0);
+        const pendingDiscovery = m.pending_discovery || 0;
         const banner = document.getElementById("queue-banner");
+        const cancelBannerBtn = document.getElementById("btn-cancel-discovery-banner");
+        if (cancelBannerBtn) {
+          cancelBannerBtn.style.display = pendingDiscovery > 0 ? "inline-flex" : "none";
+          cancelBannerBtn.textContent = `DataForSEO-Jobs abbrechen (${pendingDiscovery})`;
+        }
         if (active > 0) {
           banner.classList.add("visible");
+          const discPart = pendingDiscovery > 0 ? ` · davon ${pendingDiscovery} Discovery` : "";
           document.getElementById("queue-status-text").textContent =
-            `${m.pending} wartend · ${m.processing} in Bearbeitung · ${m.active_workers} Worker aktiv (aktualisiert automatisch…)`;
+            `${m.pending} wartend${discPart} · ${m.processing} in Bearbeitung · ${m.active_workers} Worker aktiv (aktualisiert automatisch…)`;
           if (!pollTimer) {
             pollTimer = setInterval(async () => {
               await loadQueueStatus();
@@ -1802,6 +1817,29 @@
         showToast(`Fehler beim Aktualisieren: ${err.message}`, "error");
       }
     }
+
+    async function cancelQueuedDataForSeoJobs() {
+      try {
+        const res = await fetchJson("/api/v1/jobs/cancel-discovery?provider_code=dataforseo", {
+          method: "POST",
+        });
+        if (res.cancelled_count > 0) {
+          showToast(
+            `${res.cancelled_count} wartende DataForSEO-Jobs abgebrochen (${res.cancelled_from_pending} pending, ${res.cancelled_from_delayed} delayed).`,
+            "success"
+          );
+        } else {
+          showToast("Keine wartenden DataForSEO-Jobs in der Queue gefunden.", "info");
+        }
+        await loadQueueStatus();
+        await refreshCampaignPreview();
+      } catch (err) {
+        showToast(`Abbruch fehlgeschlagen: ${err.message}`, "error");
+      }
+    }
+
+    document.getElementById("btn-cancel-discovery-banner").addEventListener("click", cancelQueuedDataForSeoJobs);
+    document.getElementById("btn-cancel-discovery-tab").addEventListener("click", cancelQueuedDataForSeoJobs);
 
     // Navigation & Presets
     document.querySelectorAll(".nav-tab").forEach((btn) => {
