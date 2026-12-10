@@ -11,6 +11,7 @@ from app.auth.service import (
     get_active_hubspot_token_from_db,
 )
 from app.core.config import settings
+from app.db.models.crawler_models import CrawlRun
 from app.db.models.intelligence_models import EntityProfile, LeadScore
 from app.db.models.registry_models import Domain, WebEntity
 from app.db.session import get_db
@@ -30,6 +31,7 @@ class PipelineWorkflowStatusRead(BaseModel):
     domains_discovered: int
     entities_total: int
     entities_unanalyzed: int
+    entities_crawled: int
     entities_profiled: int
     entities_unscored: int
     leads_scored: int
@@ -45,9 +47,13 @@ class PipelineWorkflowStatusRead(BaseModel):
 async def get_pipeline_workflow_status(
     db: Session = Depends(get_db),
     queue: RedisJobQueue = Depends(get_job_queue),
+    service: LeadPipelineService = Depends(get_lead_pipeline_service),
 ) -> PipelineWorkflowStatusRead:
     domains_discovered = int(db.execute(select(func.count(Domain.id))).scalar_one())
     entities_total = int(db.execute(select(func.count(WebEntity.id))).scalar_one())
+    entities_crawled = int(
+        db.execute(select(func.count(func.distinct(CrawlRun.web_entity_id)))).scalar_one()
+    )
     entities_profiled = int(db.execute(select(func.count(EntityProfile.id))).scalar_one())
     leads_scored = int(db.execute(select(func.count(LeadScore.id))).scalar_one())
     qualified_leads = int(
@@ -55,7 +61,7 @@ async def get_pipeline_workflow_status(
             select(func.count(LeadScore.id)).where(LeadScore.is_qualified_lead.is_(True))
         ).scalar_one()
     )
-    entities_unanalyzed = max(0, entities_total - entities_profiled)
+    entities_unanalyzed = len(service.find_unanalyzed_entity_ids(limit=10000))
     entities_unscored = max(0, entities_profiled - leads_scored)
 
     db_dfs_login, db_dfs_pw = get_active_dataforseo_credentials_from_db(db)
@@ -72,6 +78,7 @@ async def get_pipeline_workflow_status(
         domains_discovered=domains_discovered,
         entities_total=entities_total,
         entities_unanalyzed=entities_unanalyzed,
+        entities_crawled=entities_crawled,
         entities_profiled=entities_profiled,
         entities_unscored=entities_unscored,
         leads_scored=leads_scored,
@@ -91,7 +98,7 @@ async def get_pipeline_workflow_status(
 )
 async def enqueue_unanalyzed_batch(
     request: Request,
-    limit: int = Query(default=25, ge=1, le=200),
+    limit: int = Query(default=25, ge=1, le=500),
     max_subpages: int = Query(default=3, ge=0, le=8),
     service: LeadPipelineService = Depends(get_lead_pipeline_service),
     queue: RedisJobQueue = Depends(get_job_queue),
@@ -130,7 +137,7 @@ async def enqueue_unanalyzed_batch(
 async def enqueue_stale_batch(
     request: Request,
     older_than_hours: int = Query(default=168, ge=0, le=8760),
-    limit: int = Query(default=25, ge=1, le=200),
+    limit: int = Query(default=25, ge=1, le=500),
     max_subpages: int = Query(default=3, ge=0, le=8),
     service: LeadPipelineService = Depends(get_lead_pipeline_service),
     queue: RedisJobQueue = Depends(get_job_queue),

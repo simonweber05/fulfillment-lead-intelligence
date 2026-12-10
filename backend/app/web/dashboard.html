@@ -1969,7 +1969,18 @@
       const text = await resp.text();
       const data = text ? JSON.parse(text) : null;
       if (!resp.ok) {
-        const detail = data && data.detail ? data.detail : `HTTP ${resp.status}`;
+        let detail = `HTTP ${resp.status}`;
+        if (data && data.detail) {
+          if (typeof data.detail === "string") {
+            detail = data.detail;
+          } else if (Array.isArray(data.detail)) {
+            detail = data.detail
+              .map((item) => (item && item.msg ? `${(item.loc || []).join(".")}: ${item.msg}` : JSON.stringify(item)))
+              .join("; ");
+          } else {
+            detail = JSON.stringify(data.detail);
+          }
+        }
         throw new Error(detail);
       }
       return data;
