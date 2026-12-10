@@ -105,7 +105,7 @@
 
     .header-actions {
       display: flex;
-      gap: 8px;
+      gap: 10px;
       align-items: center;
     }
 
@@ -113,12 +113,91 @@
     .header-actions button {
       background: #1e293b;
       color: #f8fafc;
-      border: 1px solid #334155;
-      border-radius: 7px;
+      border: 1px solid #475569;
+      border-radius: 9px;
       padding: 7px 12px;
       font-size: 0.84rem;
       text-decoration: none;
       cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+    }
+
+    .header-actions .icon-btn {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #475569;
+      border-radius: 10px;
+    }
+
+    .header-actions .icon-btn svg {
+      width: 20px;
+      height: 20px;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .header-actions .icon-btn:hover,
+    .header-actions .icon-btn:focus-visible {
+      background: #334155;
+      border-color: #60a5fa;
+      color: #ffffff;
+      outline: none;
+    }
+
+    .header-actions .icon-btn.active {
+      background: var(--primary);
+      border-color: #60a5fa;
+      color: #ffffff;
+    }
+
+    .header-actions .icon-btn-danger:hover,
+    .header-actions .icon-btn-danger:focus-visible {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: #f87171;
+      color: #fecaca;
+    }
+
+    .header-actions .icon-btn::after {
+      content: attr(data-tooltip);
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      background: #020617;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 0.76rem;
+      font-weight: 500;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(-3px);
+      transition: opacity 0.14s ease, transform 0.14s ease;
+      z-index: 40;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+    }
+
+    .header-actions .icon-btn:hover::after,
+    .header-actions .icon-btn:focus-visible::after {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @keyframes icon-spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .icon-btn.is-spinning svg {
+      animation: icon-spin 0.75s linear infinite;
     }
 
     .header-actions a:hover,
@@ -1307,9 +1386,46 @@
     </nav>
 
     <div class="header-actions">
-      <button type="button" id="btn-refresh">Aktualisieren</button>
-      <button type="button" id="btn-header-profile">Mein Profil</button>
-      <button type="button" id="btn-logout">Abmelden</button>
+      <button
+        type="button"
+        id="btn-refresh"
+        class="icon-btn"
+        aria-label="Aktualisieren"
+        title="Aktualisieren"
+        data-tooltip="Aktualisieren"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+          <polyline points="21 3 21 9 15 9" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        id="btn-header-profile"
+        class="icon-btn"
+        aria-label="Mein Profil"
+        title="Mein Profil"
+        data-tooltip="Mein Profil"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M20 21a8 8 0 0 0-16 0" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        id="btn-logout"
+        class="icon-btn icon-btn-danger"
+        aria-label="Abmelden"
+        title="Abmelden"
+        data-tooltip="Abmelden"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+          <polyline points="16 17 21 12 16 7" />
+          <line x1="21" y1="12" x2="9" y2="12" />
+        </svg>
+      </button>
     </div>
   </header>
 
@@ -2029,6 +2145,10 @@
       document.querySelectorAll(".nav-tab").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.tab === tabName);
       });
+      const headerProfileBtn = document.getElementById("btn-header-profile");
+      if (headerProfileBtn) {
+        headerProfileBtn.classList.toggle("active", tabName === "profile");
+      }
       document.getElementById("view-leads").classList.toggle("active", tabName === "leads");
       document.getElementById("view-discovery").classList.toggle("active", tabName === "discovery");
       document.getElementById("view-profile").classList.toggle("active", tabName === "profile");
@@ -2741,10 +2861,14 @@
     }
 
     async function refreshAll() {
+      const refreshBtn = document.getElementById("btn-refresh");
+      if (refreshBtn) refreshBtn.classList.add("is-spinning");
       try {
         await Promise.all([loadOverview(), loadLeads(), loadQueueStatus()]);
       } catch (err) {
         showToast(`Fehler beim Aktualisieren: ${err.message}`, "error");
+      } finally {
+        if (refreshBtn) refreshBtn.classList.remove("is-spinning");
       }
     }
 
@@ -2815,11 +2939,20 @@
       document.getElementById("app-shell").classList.remove("visible");
     }
 
+    function updateHeaderProfileTooltip(fullName) {
+      const btn = document.getElementById("btn-header-profile");
+      if (!btn) return;
+      const label = fullName ? `Profil: ${fullName}` : "Mein Profil";
+      btn.setAttribute("aria-label", label);
+      btn.setAttribute("title", label);
+      btn.setAttribute("data-tooltip", label);
+    }
+
     function showAppShell(user) {
       currentUser = user;
       document.getElementById("auth-screen").classList.remove("visible");
       document.getElementById("app-shell").classList.add("visible");
-      document.getElementById("btn-header-profile").textContent = user.full_name || "Mein Profil";
+      updateHeaderProfileTooltip(user.full_name);
       renderChips();
       updateBannerToLeadsVisibility();
       loadActiveCrmOptions();
@@ -2960,7 +3093,7 @@
           }),
         });
         currentUser = updated;
-        document.getElementById("btn-header-profile").textContent = updated.full_name || "Mein Profil";
+        updateHeaderProfileTooltip(updated.full_name);
         showToast("Profil gespeichert.");
       } catch (err) {
         showToast(`Profil-Fehler: ${err.message}`, "error");
