@@ -242,3 +242,5 @@ def test_dashboard_serves_html_ui() -> None:
         assert "score-meter-track" in resp.text
         assert "contact-badges" in resp.text
         assert "copy-btn" in resp.text
+        assert "closeLeadDrawer" in resp.text
+        assert 'aria-label="Schließen (Esc)"' in resp.text

@@ -2143,7 +2143,7 @@
               <input
                 type="text"
                 id="leads-search-input"
-                placeholder="Leads durchsuchen (Domain, Firmenname, Stadt, PLZ, Plattform)…"
+                placeholder="Leads durchsuchen (Domain, Firma, Stadt, PLZ, Plattform) – Taste „/“"
                 aria-label="Leads durchsuchen"
                 autocomplete="off"
               />
@@ -2560,7 +2560,14 @@
           <h2 id="drawer-title">Lead-Inspektor</h2>
           <div id="drawer-subtitle" class="muted"></div>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-close-drawer">Schließen</button>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          id="btn-close-drawer"
+          aria-label="Schließen (Esc)"
+          title="Schließen (Esc)"
+          style="width:34px;height:34px;padding:0;font-size:1.15rem;line-height:1;"
+        >&times;</button>
       </div>
       <div id="drawer-content"></div>
     </aside>
@@ -3492,11 +3499,30 @@
       return `<button type="button" class="copy-btn" data-copy-value="${escapeHtml(value)}" title="${escapeHtml(label)} kopieren" aria-label="${escapeHtml(label)} kopieren"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>`;
     }
 
+    let currentInspectedEntityId = null;
+    let lastDrawerTrigger = null;
+
+    function closeLeadDrawer() {
+      const backdrop = document.getElementById("drawer-backdrop");
+      if (!backdrop || !backdrop.classList.contains("open")) return;
+      backdrop.classList.remove("open");
+      backdrop.setAttribute("aria-hidden", "true");
+      currentInspectedEntityId = null;
+      if (lastDrawerTrigger && typeof lastDrawerTrigger.focus === "function") {
+        lastDrawerTrigger.focus();
+        lastDrawerTrigger = null;
+      }
+    }
+
     async function inspectLead(entityId, domainName) {
       const backdrop = document.getElementById("drawer-backdrop");
       const content = document.getElementById("drawer-content");
+      if (!backdrop.classList.contains("open")) {
+        lastDrawerTrigger = document.activeElement;
+      }
+      currentInspectedEntityId = entityId;
       document.getElementById("drawer-title").textContent = domainName;
-      document.getElementById("drawer-subtitle").textContent = `WebEntity: ${entityId}`;
+      document.getElementById("drawer-subtitle").textContent = `WebEntity: ${entityId} · Esc zum Schließen · ↑/↓ nächster Lead`;
       content.innerHTML = `
         <div class="skeleton-card" aria-hidden="true">
           <div class="skeleton-line" style="width:55%;height:20px;"></div>
@@ -3508,6 +3534,8 @@
       `;
       backdrop.classList.add("open");
       backdrop.setAttribute("aria-hidden", "false");
+      const closeBtn = document.getElementById("btn-close-drawer");
+      if (closeBtn) closeBtn.focus();
 
       try {
         const [score, profile] = await Promise.all([
@@ -4630,16 +4658,63 @@
       }
     });
 
-    document.getElementById("btn-close-drawer").addEventListener("click", () => {
-      const backdrop = document.getElementById("drawer-backdrop");
-      backdrop.classList.remove("open");
-      backdrop.setAttribute("aria-hidden", "true");
-    });
+    document.getElementById("btn-close-drawer").addEventListener("click", closeLeadDrawer);
 
     document.getElementById("drawer-backdrop").addEventListener("click", (event) => {
       if (event.target.id === "drawer-backdrop") {
-        event.target.classList.remove("open");
-        event.target.setAttribute("aria-hidden", "true");
+        closeLeadDrawer();
+      }
+    });
+
+    document.addEventListener("keydown", (event) => {
+      const confirmBackdrop = document.getElementById("confirm-modal-backdrop");
+      const drawerBackdrop = document.getElementById("drawer-backdrop");
+      const tag = (document.activeElement?.tagName || "").toLowerCase();
+      const isEditing = tag === "input" || tag === "textarea" || tag === "select" || document.activeElement?.isContentEditable;
+
+      if (event.key === "Escape") {
+        if (confirmBackdrop && confirmBackdrop.classList.contains("open")) {
+          event.preventDefault();
+          closeConfirmModal(false);
+          return;
+        }
+        if (drawerBackdrop && drawerBackdrop.classList.contains("open")) {
+          event.preventDefault();
+          closeLeadDrawer();
+          return;
+        }
+      }
+
+      if (event.key === "/" && !isEditing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (document.getElementById("app-shell")?.classList.contains("visible")) {
+          event.preventDefault();
+          if (currentTab !== "leads") switchTab("leads");
+          const searchInput = document.getElementById("leads-search-input");
+          if (searchInput) {
+            searchInput.focus();
+            searchInput.select();
+          }
+        }
+        return;
+      }
+
+      if (
+        (event.key === "ArrowDown" || event.key === "ArrowUp") &&
+        !isEditing &&
+        drawerBackdrop &&
+        drawerBackdrop.classList.contains("open") &&
+        currentInspectedEntityId &&
+        currentPageLeads.length > 1
+      ) {
+        const idx = currentPageLeads.findIndex((l) => l.web_entity_public_id === currentInspectedEntityId);
+        if (idx >= 0) {
+          const nextIdx = event.key === "ArrowDown" ? idx + 1 : idx - 1;
+          if (nextIdx >= 0 && nextIdx < currentPageLeads.length) {
+            event.preventDefault();
+            const nextLead = currentPageLeads[nextIdx];
+            inspectLead(nextLead.web_entity_public_id, nextLead.registrable_domain);
+          }
+        }
       }
     });
 
