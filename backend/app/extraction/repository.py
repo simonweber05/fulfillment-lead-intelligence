@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.db.models.crawler_models import CrawlRun, FetchedPage
 from app.db.models.discovery_models import DiscoveryQuery
-from app.db.models.intelligence_models import EntityProfile, ExtractionEvidence
+from app.db.models.extraction_models import EntityProfile, ExtractionEvidence
 from app.db.models.registry_models import Domain, DomainDiscovery, WebEntity
 from app.extraction.fulfillment_extractor import FulfillmentExtractionResult
 from app.extraction.imprint_extractor import CompanyIdentityResult

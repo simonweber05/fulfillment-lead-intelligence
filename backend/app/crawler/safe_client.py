@@ -2,7 +2,6 @@ import time
 from urllib.parse import urljoin
 
 import httpx
-from pydantic import BaseModel
 
 from app.crawler.ssrf import (
     BlockedTargetError,
@@ -11,6 +10,7 @@ from app.crawler.ssrf import (
     default_dns_resolver,
     validate_outbound_url,
 )
+from app.dtos.crawler import FetchResult
 
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (compatible; FulfillmentLeadIntelligenceBot/0.1; "
@@ -46,16 +46,6 @@ class ResponseTooLargeError(FetchError):
 class UnsupportedContentTypeError(FetchError):
     def __init__(self, content_type: str) -> None:
         super().__init__("unsupported_content_type", f"Nicht unterstützter Content-Type: {content_type}")
-
-
-class FetchResult(BaseModel):
-    requested_url: str
-    final_url: str
-    status_code: int
-    content_type: str | None
-    text: str
-    redirect_chain: list[str]
-    duration_ms: int
 
 
 class SafeHttpClient:

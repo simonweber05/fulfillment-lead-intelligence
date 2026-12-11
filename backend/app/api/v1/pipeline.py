@@ -1,25 +1,15 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
 from app.api.deps import get_job_queue, get_lead_pipeline_service
-from app.auth.service import (
-    get_active_dataforseo_credentials_from_db,
-    get_active_hubspot_token_from_db,
-)
 from app.core.config import settings
-from app.db.models.crawler_models import CrawlRun
-from app.db.models.intelligence_models import EntityProfile, LeadScore
-from app.db.models.registry_models import Domain, WebEntity
-from app.db.session import get_db
-from app.pipeline.schemas import (
+from app.dtos.pipeline import (
     BatchEnqueueResponse,
     EnrichTriggerRequest,
     EntityEnrichmentResult,
     PipelineEnqueueResponse,
+    PipelineWorkflowStatusRead,
 )
 from app.pipeline.service import LeadPipelineService, PipelineTargetNotFoundError
 from app.workers.queue import RedisJobQueue
@@ -27,68 +17,13 @@ from app.workers.queue import RedisJobQueue
 router = APIRouter(prefix="/pipeline", tags=["pipeline"])
 
 
-class PipelineWorkflowStatusRead(BaseModel):
-    domains_discovered: int
-    entities_total: int
-    entities_unanalyzed: int
-    entities_crawled: int
-    entities_profiled: int
-    entities_unscored: int
-    leads_scored: int
-    qualified_leads: int
-    queue_pending: int
-    queue_pending_discovery: int
-    queue_processing: int
-    dataforseo_connected: bool
-    hubspot_connected: bool
-
-
 @router.get("/status", response_model=PipelineWorkflowStatusRead)
 async def get_pipeline_workflow_status(
-    db: Session = Depends(get_db),
     queue: RedisJobQueue = Depends(get_job_queue),
     service: LeadPipelineService = Depends(get_lead_pipeline_service),
 ) -> PipelineWorkflowStatusRead:
-    domains_discovered = int(db.execute(select(func.count(Domain.id))).scalar_one())
-    entities_total = int(db.execute(select(func.count(WebEntity.id))).scalar_one())
-    entities_crawled = int(
-        db.execute(select(func.count(func.distinct(CrawlRun.web_entity_id)))).scalar_one()
-    )
-    entities_profiled = int(db.execute(select(func.count(EntityProfile.id))).scalar_one())
-    leads_scored = int(db.execute(select(func.count(LeadScore.id))).scalar_one())
-    qualified_leads = int(
-        db.execute(
-            select(func.count(LeadScore.id)).where(LeadScore.is_qualified_lead.is_(True))
-        ).scalar_one()
-    )
-    entities_unanalyzed = len(service.find_unanalyzed_entity_ids(limit=10000))
-    entities_unscored = max(0, entities_profiled - leads_scored)
-
-    db_dfs_login, db_dfs_pw = get_active_dataforseo_credentials_from_db(db)
-    dataforseo_connected = bool(
-        (db_dfs_login and db_dfs_pw)
-        or (settings.dataforseo_login and settings.dataforseo_password)
-    )
-    hubspot_connected = bool(
-        get_active_hubspot_token_from_db(db) or settings.hubspot_access_token
-    )
-
     metrics = await queue.queue_metrics()
-    return PipelineWorkflowStatusRead(
-        domains_discovered=domains_discovered,
-        entities_total=entities_total,
-        entities_unanalyzed=entities_unanalyzed,
-        entities_crawled=entities_crawled,
-        entities_profiled=entities_profiled,
-        entities_unscored=entities_unscored,
-        leads_scored=leads_scored,
-        qualified_leads=qualified_leads,
-        queue_pending=int(metrics.get("pending", 0)),
-        queue_pending_discovery=int(metrics.get("pending_discovery", 0)),
-        queue_processing=int(metrics.get("processing", 0)),
-        dataforseo_connected=dataforseo_connected,
-        hubspot_connected=hubspot_connected,
-    )
+    return service.get_workflow_status(queue_metrics=metrics)
 
 
 @router.post(

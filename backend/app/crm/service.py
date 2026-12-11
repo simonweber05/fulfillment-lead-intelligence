@@ -22,8 +22,10 @@ from app.crm.field_mapping import (
 from app.crm.registry import CrmConnectorRegistry
 from app.crm.repository import CrmSyncRepository
 from app.crm.schemas import CrmSyncBatchResponse, CrmSyncRecordRead
-from app.db.models.intelligence_models import CrmSyncRecord, EntityProfile, LeadScore
+from app.db.models.crm_models import CrmSyncRecord
+from app.db.models.extraction_models import EntityProfile
 from app.db.models.registry_models import Domain, WebEntity
+from app.db.models.scoring_models import LeadScore
 from app.scoring.export import extract_top_reasons
 
 

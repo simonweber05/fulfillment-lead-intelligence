@@ -1,22 +1,28 @@
 from collections.abc import AsyncGenerator
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException, Request, status
 from redis.asyncio import Redis, from_url as redis_from_url
 from sqlalchemy.orm import Session
 
-from app.auth.service import (
+from app.analytics.service import AnalyticsService
+from app.auth.auth_service import AuthService
+from app.auth.integration_service import (
+    IntegrationService,
     get_active_dataforseo_credentials_from_db,
     get_active_hubspot_token_from_db,
 )
+from app.auth.security import SESSION_COOKIE_NAME
 from app.core.config import settings
 from app.crawler.safe_client import SafeHttpClient
 from app.crawler.service import WebsiteCrawlerService
 from app.crm.hubspot import HubSpotCrmAdapter
 from app.crm.registry import CrmConnectorRegistry
 from app.crm.service import CrmSyncService
+from app.db.models.auth_models import User
 from app.db.session import get_db
 from app.discovery.providers import DataForSEOAdapter
 from app.discovery.registry import DiscoveryProviderRegistry
+from app.discovery.repository import DiscoveryRepository
 from app.discovery.scheduler import DiscoveryService
 from app.domain_registry.service import DomainRegistryService
 from app.extraction.service import EntityExtractionService
@@ -27,10 +33,42 @@ from app.scoring.service import LeadScoringService
 from app.workers.queue import RedisJobQueue
 
 
+def get_auth_service(db: Session = Depends(get_db)) -> AuthService:
+    return AuthService(db)
+
+
+def get_integration_service(db: Session = Depends(get_db)) -> IntegrationService:
+    return IntegrationService(db)
+
+
+def get_current_user(
+    request: Request,
+    service: AuthService = Depends(get_auth_service),
+) -> User:
+    raw_token = request.cookies.get(SESSION_COOKIE_NAME)
+    user = service.get_user_by_session_token(raw_token)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Nicht angemeldet. Bitte zuerst einloggen.",
+        )
+    return user
+
+
+def get_analytics_service(db: Session = Depends(get_db)) -> AnalyticsService:
+    return AnalyticsService(db)
+
+
 def get_domain_registry_service(
     db: Session = Depends(get_db),
 ) -> DomainRegistryService:
     return DomainRegistryService(db)
+
+
+def get_discovery_repository(
+    db: Session = Depends(get_db),
+) -> DiscoveryRepository:
+    return DiscoveryRepository(db)
 
 
 def build_discovery_provider_registry(

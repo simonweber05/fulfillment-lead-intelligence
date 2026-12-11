@@ -1,17 +1,19 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from pydantic import BaseModel
 
 from app.api.deps import get_discovery_service, get_job_queue
 from app.core.config import settings
 from app.discovery.registry import ProviderNotRegisteredError
 from app.discovery.repository import DiscoveryQueryNotFoundError
 from app.discovery.scheduler import DiscoveryService
-from app.discovery.schemas import (
+from app.dtos.campaigns import (
     DiscoveryCampaignLaunchResponse,
     DiscoveryCampaignPreviewResponse,
     DiscoveryCampaignRequest,
+)
+from app.dtos.common import JobEnqueueResponse
+from app.dtos.discovery import (
     DiscoveryQueryBatchCreateRequest,
     DiscoveryQueryBatchCreateResponse,
     DiscoveryQueryCreateRequest,
@@ -20,14 +22,9 @@ from app.discovery.schemas import (
     DiscoveryRunRead,
     DiscoveryRunTriggerRequest,
 )
-from app.workers.queue import JobRecord, RedisJobQueue
+from app.workers.queue import RedisJobQueue
 
 router = APIRouter(prefix="/discovery", tags=["discovery"])
-
-
-class JobEnqueueResponse(BaseModel):
-    job: JobRecord
-    created: bool
 
 
 @router.get("/queries", response_model=list[DiscoveryQueryRead])

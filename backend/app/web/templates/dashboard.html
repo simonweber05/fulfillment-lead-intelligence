@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fulfillment Lead Intelligence – Leads &amp; Shop-Suche</title>
+  <style>
+/* __FLI_STYLES__ */
+  </style>
+</head>
+<body>
+  <!-- ================================================================ -->
+  <!-- AUTH SCREEN (ANMELDEN / KONTO ERSTELLEN)                         -->
+  <!-- ================================================================ -->
+  <section id="auth-screen" class="auth-screen" aria-label="Anmeldung">
+    <div class="auth-card">
+      <h1>Fulfillment Lead Intelligence</h1>
+      <p class="sub">Melde dich an, um Leads zu filtern und mit deinem HubSpot-Account zu verbinden.</p>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" id="auth-tab-login" data-mode="login">Anmelden</button>
+        <button type="button" class="auth-tab" id="auth-tab-register" data-mode="register">Konto erstellen</button>
+      </div>
+
+      <div id="auth-error" class="toast error" style="margin-bottom: 12px;"></div>
+
+      <form id="auth-form-login" class="auth-form">
+        <div>
+          <label for="login-email">E-Mail</label>
+          <input type="email" id="login-email" required placeholder="name@firma.de" autocomplete="email" />
+        </div>
+        <div>
+          <label for="login-password">Passwort</label>
+          <input type="password" id="login-password" required placeholder="••••••••" autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;">Anmelden</button>
+      </form>
+
+      <form id="auth-form-register" class="auth-form" style="display:none;">
+        <div>
+          <label for="reg-name">Name</label>
+          <input type="text" id="reg-name" required placeholder="z. B. Simon Weber" />
+        </div>
+        <div>
+          <label for="reg-company">Unternehmen (optional)</label>
+          <input type="text" id="reg-company" placeholder="z. B. Weber-Simon Fulfillment" />
+        </div>
+        <div>
+          <label for="reg-email">E-Mail</label>
+          <input type="email" id="reg-email" required placeholder="name@firma.de" autocomplete="email" />
+        </div>
+        <div>
+          <label for="reg-password">Passwort (mind. 8 Zeichen)</label>
+          <input type="password" id="reg-password" required minlength="8" placeholder="Mindestens 8 Zeichen" autocomplete="new-password" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;">Konto erstellen &amp; starten</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ================================================================ -->
+  <!-- MAIN APPLICATION SHELL                                           -->
+  <!-- ================================================================ -->
+  <div id="app-shell" class="app-shell">
+  <header>
+    <div>
+      <h1>Fulfillment Lead Intelligence</h1>
+      <p>Qualifizierte E-Commerce-Leads nach Bestellungen &amp; SKUs filtern</p>
+    </div>
+
+    <nav class="nav-tabs" role="tablist" aria-label="Hauptnavigation">
+      <button type="button" class="nav-tab active" data-tab="leads" id="tab-btn-leads">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+        Leads <span class="nav-count" id="nav-leads-badge">0</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="discovery" id="tab-btn-discovery">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+        Shop-Suche
+      </button>
+    </nav>
+
+    <div class="header-actions">
+      <button
+        type="button"
+        id="btn-theme-toggle"
+        class="icon-btn"
+        aria-label="Dark Mode umschalten"
+        title="Dark Mode umschalten"
+        data-tooltip="Dark Mode"
+      >
+        <svg id="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        </svg>
+        <svg id="theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;">
+          <circle cx="12" cy="12" r="5" />
+          <line x1="12" y1="1" x2="12" y2="3" />
+          <line x1="12" y1="21" x2="12" y2="23" />
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+          <line x1="1" y1="12" x2="3" y2="12" />
+          <line x1="21" y1="12" x2="23" y2="12" />
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        id="btn-refresh"
+        class="icon-btn"
+        aria-label="Aktualisieren"
+        title="Aktualisieren"
+        data-tooltip="Aktualisieren"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+          <polyline points="21 3 21 9 15 9" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        id="btn-header-profile"
+        class="icon-btn"
+        aria-label="Profil &amp; Integrationen"
+        title="Profil &amp; Integrationen"
+        data-tooltip="Profil &amp; Integrationen"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M20 21a8 8 0 0 0-16 0" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        id="btn-logout"
+        class="icon-btn icon-btn-danger"
+        aria-label="Abmelden"
+        title="Abmelden"
+        data-tooltip="Abmelden"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+          <polyline points="16 17 21 12 16 7" />
+          <line x1="21" y1="12" x2="9" y2="12" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <div id="toast" class="toast" role="status">
+      <span id="toast-message"></span>
+      <button type="button" id="toast-close" class="toast-close" aria-label="Meldung schließen" title="Schließen">&times;</button>
+    </div>
+
+    <div id="queue-banner" class="queue-banner">
+      <div class="queue-info-col">
+        <div class="queue-status-line">
+          <span class="live-pulse-dot" aria-hidden="true"></span>
+          <strong>Pipeline arbeitet im Hintergrund:</strong>
+          <span id="queue-status-text">–</span>
+        </div>
+        <div class="queue-progress-row">
+          <div class="queue-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="queue-progress-track">
+            <div class="queue-progress-fill" id="queue-progress-fill"></div>
+          </div>
+          <span class="queue-progress-pct" id="queue-progress-pct">0 %</span>
+        </div>
+      </div>
+      <div class="controls-row">
+        <button type="button" class="btn btn-danger btn-sm" id="btn-cancel-discovery-banner" style="display:none;">
+          DataForSEO abbrechen
+        </button>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-cancel-all-banner">
+          Pipeline stoppen
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-banner-to-leads" style="display:none;">
+          Zu den Leads wechseln →
+        </button>
+      </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 1: LEADS & FILTER (AutoScout-Style: Sidebar + Lead-Karten)  -->
+    <!-- ================================================================ -->
+    <div id="view-leads" class="view-section active">
+      <div class="autoscout-layout">
+        <!-- Linke Sidebar: Vereintes Filter- & Wunschprofil + Preismodell -->
+        <aside class="sidebar-col" aria-label="Filter und Wunschprofil">
+          <details class="sidebar-card" open>
+            <summary>Filter &amp; Wunschprofil <span>▾</span></summary>
+            <div class="sidebar-body">
+              <div class="muted" style="font-size:0.78rem;line-height:1.35;">
+                Gib deine Wunschwerte an – je näher ein Shop daran liegt, desto höher wird sein Score.
+              </div>
+
+              <div>
+                <label>Wunsch-Bestellungen / Monat (Mehrfachauswahl)</label>
+                <div class="filter-pills-row" id="order-range-pills" style="gap:6px;">
+                  <button type="button" class="filter-pill" data-order-range="under_500">&lt; 500</button>
+                  <button type="button" class="filter-pill active" data-order-range="500_1500">500–1.500</button>
+                  <button type="button" class="filter-pill active" data-order-range="1500_4000">1.500–4.000</button>
+                  <button type="button" class="filter-pill" data-order-range="4000_plus">4.000+</button>
+                </div>
+                <label class="checkbox-inline" style="padding:4px 0 0;font-size:0.78rem;color:var(--text-muted);">
+                  <input type="checkbox" id="filter-strict-orders" />
+                  Liste streng auf gewählten Korridor filtern
+                </label>
+              </div>
+
+              <div>
+                <label>Wunsch-SKUs (unterschiedliche Artikel)</label>
+                <div class="weights-grid">
+                  <div>
+                    <label for="icp-min-sku">Min. SKUs</label>
+                    <input type="number" id="icp-min-sku" min="1" max="10000" value="20" />
+                  </div>
+                  <div>
+                    <label for="icp-max-sku">Max. SKUs</label>
+                    <input type="number" id="icp-max-sku" min="1" max="100000" value="500" />
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label for="filter-sku">SKU-Filter (Liste)</label>
+                <select id="filter-sku">
+                  <option value="">Alle SKUs anzeigen</option>
+                  <option value="ideal_20_500">20 – 500 SKUs (Ideal)</option>
+                  <option value="under_20">unter 20 SKUs</option>
+                  <option value="over_500">über 500 SKUs</option>
+                  <option value="unknown">SKUs unbekannt</option>
+                </select>
+              </div>
+
+              <div class="weights-grid">
+                <div>
+                  <label for="filter-min-revenue">Min. Umsatz (€/Mon.)</label>
+                  <input type="number" id="filter-min-revenue" min="0" step="100" placeholder="z. B. 500" />
+                </div>
+                <div>
+                  <label for="cfg-target-rev">Wunschumsatz (€/Mon.)</label>
+                  <input type="number" id="cfg-target-rev" min="100" step="100" value="2500" />
+                </div>
+              </div>
+
+              <div>
+                <label for="filter-lead-type">Fulfillment-Typ</label>
+                <select id="filter-lead-type">
+                  <option value="">Alle Typen</option>
+                  <option value="new_fulfillment">New Fulfillment (Eigenversand)</option>
+                  <option value="fulfillment_switch">Fulfillment Switch (3PL)</option>
+                  <option value="unknown">Unbekannt</option>
+                </select>
+              </div>
+
+              <div class="weights-grid">
+                <div>
+                  <label for="filter-platform">Plattform</label>
+                  <select id="filter-platform">
+                    <option value="">Alle</option>
+                    <option value="shopify">Shopify</option>
+                    <option value="shopware">Shopware</option>
+                    <option value="woocommerce">WooCommerce</option>
+                    <option value="jtl_shop">JTL-Shop</option>
+                    <option value="magento">Magento</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="filter-tier">Tier</label>
+                  <select id="filter-tier">
+                    <option value="">Alle Tiers</option>
+                    <option value="A">Tier A (&ge; 75)</option>
+                    <option value="B">Tier B (&ge; 60)</option>
+                    <option value="C">Tier C (&ge; 40)</option>
+                    <option value="D">Tier D (&lt; 40)</option>
+                    <option value="disqualified">Disqualified</option>
+                  </select>
+                </div>
+              </div>
+
+              <label class="checkbox-inline" style="padding:2px 0;">
+                <input type="checkbox" id="filter-qualified" />
+                Nur Qualifizierte (A/B)
+              </label>
+
+              <button type="button" class="btn btn-primary btn-sm" id="btn-save-icp" style="width:100%;">
+                Wunschprofil auf Score anwenden
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-filters" style="width:100%;">
+                Filter zurücksetzen
+              </button>
+            </div>
+          </details>
+
+          <details class="sidebar-card">
+            <summary>Preismodell (€) <span>▾</span></summary>
+            <div class="sidebar-body">
+              <div class="weights-grid">
+                <div>
+                  <label for="cfg-working-days">Arbeitstage/Mon.</label>
+                  <input type="number" id="cfg-working-days" min="1" max="31" value="22" />
+                </div>
+                <div>
+                  <label for="cfg-pick-pack">Pick &amp; Pack (€)</label>
+                  <input type="number" id="cfg-pick-pack" step="0.10" min="0" value="2.50" />
+                </div>
+                <div>
+                  <label for="cfg-storage">Lagerung (€)</label>
+                  <input type="number" id="cfg-storage" step="1" min="0" value="30.00" />
+                </div>
+                <div>
+                  <label for="cfg-base-fee">Grundgebühr (€)</label>
+                  <input type="number" id="cfg-base-fee" step="1" min="0" value="0.00" />
+                </div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-save-pricing" style="width:100%;">
+                Preise anwenden
+              </button>
+            </div>
+          </details>
+        </aside>
+
+        <!-- Rechte Ergebnisliste: Export-Leiste + übersichtliche Lead-Karten -->
+        <section class="results-col" aria-label="Gefilterte Leads">
+          <div class="results-toolbar">
+            <div>
+              <h2 class="panel-title" style="margin:0;"><span id="leads-count">0</span> passende Leads</h2>
+              <div class="muted" id="kpi-tiers-sub" style="margin-top:3px;">Qualifiziert (A/B): –</div>
+              <div id="top-platforms" class="platform-pills">
+                <span class="muted">Noch keine Plattformdaten vorhanden.</span>
+              </div>
+            </div>
+            <div class="export-group">
+              <div class="view-toggle" id="view-mode-toggle" role="group" aria-label="Ansicht wählen">
+                <button type="button" class="view-toggle-btn active" data-view-mode="cards" title="Kartenansicht">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="1"/><rect x="3" y="14" width="18" height="7" rx="1"/></svg>
+                  Karten
+                </button>
+                <button type="button" class="view-toggle-btn" data-view-mode="table" title="Kompakte Tabelle">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                  Tabelle
+                </button>
+              </div>
+              <select id="leads-sort-by" aria-label="Sortierung wählen">
+                <option value="score_desc" selected>Sortieren: Höchster Score</option>
+                <option value="score_asc">Sortieren: Niedrigster Score</option>
+                <option value="revenue_desc">Sortieren: Höchster Umsatz/Mon.</option>
+                <option value="revenue_asc">Sortieren: Niedrigster Umsatz/Mon.</option>
+                <option value="orders_desc">Sortieren: Meiste Bestellungen</option>
+                <option value="orders_asc">Sortieren: Wenigste Bestellungen</option>
+                <option value="skus_desc">Sortieren: Meiste SKUs</option>
+                <option value="skus_asc">Sortieren: Wenigste SKUs</option>
+                <option value="name_asc">Sortieren: Shop-Name A–Z</option>
+                <option value="scored_desc">Sortieren: Zuletzt bewertet</option>
+              </select>
+              <a id="btn-export-csv" class="btn btn-secondary btn-sm" href="/api/v1/scoring/leads/export">
+                CSV Export
+              </a>
+              <select id="crm-export-provider" aria-label="Aktives CRM wählen">
+                <option value="hubspot">HubSpot CRM</option>
+              </select>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-sync-crm-batch">
+                CRM Export
+              </button>
+            </div>
+          </div>
+
+          <div class="leads-search-wrap">
+            <div class="search-input-box">
+              <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                type="text"
+                id="leads-search-input"
+                placeholder="Leads durchsuchen (Domain, Firma, Stadt, PLZ, Plattform) – Taste „/“"
+                aria-label="Leads durchsuchen"
+                autocomplete="off"
+              />
+              <button type="button" id="btn-clear-search" class="search-clear-btn" aria-label="Suche leeren" title="Suche leeren">&times;</button>
+            </div>
+            <div id="active-filter-chips" class="active-filter-chips" aria-label="Aktive Filter"></div>
+          </div>
+
+          <div id="bulk-action-bar" class="bulk-action-bar" aria-label="Mehrfachauswahl">
+            <label class="checkbox-inline" style="padding:0;font-weight:600;">
+              <input type="checkbox" id="bulk-select-all" class="lead-select-cb" style="margin-top:0;" />
+              <span id="bulk-selection-label">Alle auf dieser Seite auswählen</span>
+            </label>
+            <div class="bulk-actions-btns">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-bulk-crm">
+                Ausgewählte → CRM
+              </button>
+              <button type="button" class="btn btn-danger btn-sm" id="btn-bulk-exclude">
+                Ausgewählte sperren
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-clear">
+                Auswahl aufheben
+              </button>
+            </div>
+          </div>
+
+          <div id="leads-cards" class="lead-cards-list">
+            <div class="panel muted">Lade Leads…</div>
+          </div>
+
+          <div id="leads-pagination" class="results-toolbar" style="justify-content:space-between;">
+            <div class="muted" id="leads-page-info">Zeige 0 von 0 Leads</div>
+            <div class="controls-row" id="leads-page-nav" style="align-items:center;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-page-prev">← Zurück</button>
+              <span class="muted" id="leads-page-num" style="font-weight:600;">Seite 1 / 1</span>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-page-next">Weiter →</button>
+            </div>
+            <div class="controls-row" style="align-items:center;">
+              <label for="leads-page-size" class="muted" style="font-size:0.82rem;">Pro Seite:</label>
+              <select id="leads-page-size" style="min-width:105px;padding:6px 8px;font-size:0.84rem;">
+                <option value="25">25</option>
+                <option value="50" selected>50</option>
+                <option value="100">100</option>
+                <option value="250">250</option>
+                <option value="0">Alle</option>
+              </select>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 2: SHOP-SUCHE MIT 3 KLAREN UNTERSEITEN (SCHRITT 1 → 2 → 3)  -->
+    <!-- ================================================================ -->
+    <div id="view-discovery" class="view-section">
+      <!-- Unterseiten-Navigation für die 3 Schritte -->
+      <nav class="stepper-tabs" role="tablist" aria-label="Shop-Suche Schritte">
+        <button type="button" class="step-tab active" data-step="1" id="step-tab-1">
+          <div class="step-tab-head">
+            <div><span class="step-num">1</span><strong>Shops finden</strong></div>
+            <span id="step1-dfs-badge" class="badge tier-D" title="Klicken zum Verbinden im Profil">Prüfe…</span>
+          </div>
+          <div class="step-stat" id="step1-domains-count">– Domains</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span class="muted" style="font-size:0.78rem;">DataForSEO → Datenbank</span>
+            <span class="step-running-pill"><span class="live-pulse-dot" aria-hidden="true"></span>Läuft</span>
+          </div>
+        </button>
+
+        <button type="button" class="step-tab" data-step="2" id="step-tab-2">
+          <div class="step-tab-head">
+            <div><span class="step-num">2</span><strong>Websites analysieren</strong></div>
+            <span id="step2-pending-badge" class="badge tier-B">– offen</span>
+          </div>
+          <div class="step-stat" id="step2-profiled-count">– profiliert</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <span class="muted" style="font-size:0.78rem;">Crawlen, SKUs &amp; Signale erkennen</span>
+            <span class="step-running-pill"><span class="live-pulse-dot" aria-hidden="true"></span>Läuft</span>
+          </div>
+        </button>
+
+        <button type="button" class="step-tab" data-step="3" id="step-tab-3">
+          <div class="step-tab-head">
+            <div><span class="step-num">3</span><strong>Leads bewerten</strong></div>
+            <span id="step3-qualified-badge" class="badge tier-A">– qualifiziert</span>
+          </div>
+          <div class="step-stat" id="step3-scored-count">– bewertet</div>
+          <div class="muted" style="font-size:0.78rem;">Score &amp; Umsatzpotenzial berechnen</div>
+        </button>
+      </nav>
+
+      <!-- UNTERSEITE 1: SHOPS FINDEN (DATAFORSEO → DB) -->
+      <div id="discovery-step-1" class="step-subview active">
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Schritt 1: Neue Shops finden (DataForSEO → Datenbank)</h2>
+              <span class="muted">Wähle Branchen &amp; Region – gefundene Domains werden direkt in deiner Datenbank gespeichert.</span>
+            </div>
+            <div class="preset-bar" style="margin-bottom: 0;">
+              <button type="button" class="btn btn-secondary btn-sm" id="preset-d2c">
+                Top 10 D2C-Branchen
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="preset-de">
+                Deutschlandweit
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="preset-corridor">
+                Rhein-Neckar / Pfalz
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="preset-clear">
+                Auswahl leeren
+              </button>
+            </div>
+          </div>
+
+          <div class="campaign-layout">
+            <div>
+              <div class="field-block">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <label style="margin:0;">1. Branchen auswählen (<span id="selected-cats-count">0</span> gewählt)</label>
+                  <input type="text" id="category-search" placeholder="Branche suchen…" style="padding:5px 9px;font-size:0.82rem;min-width:170px;" />
+                </div>
+                <div id="category-chips" class="chip-group"></div>
+              </div>
+
+              <div class="field-block">
+                <label for="custom-categories">Zusätzliche eigene Branchen (kommagetrennt, optional)</label>
+                <input
+                  type="text"
+                  id="custom-categories"
+                  class="full-width"
+                  placeholder="z. B. Bartpflege, Hunde-Snacks, Yogamatten, Matcha"
+                />
+              </div>
+
+              <div class="field-block">
+                <label for="campaign-regions">2. Regionen (leer = deutschlandweit für maximale Treffer)</label>
+                <input
+                  type="text"
+                  id="campaign-regions"
+                  class="full-width"
+                  placeholder="Leer = Deutschlandweit, oder z. B.: Speyer, Mannheim, Heidelberg"
+                />
+              </div>
+
+              <div class="controls-row">
+                <div class="field">
+                  <label>3. Such-Intents</label>
+                  <div id="intent-chips" class="chip-group" style="margin-top:0;"></div>
+                </div>
+                <div class="field">
+                  <label for="campaign-depth">Treffer pro Query</label>
+                  <select id="campaign-depth">
+                    <option value="30">30 Treffer (~$0.0050)</option>
+                    <option value="50" selected>50 Treffer – Empfohlen (~$0.0080)</option>
+                    <option value="100">100 Treffer – Max (~$0.0155)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="campaign-provider">Provider</label>
+                  <select id="campaign-provider">
+                    <option value="dataforseo" selected>DataForSEO (Google DE)</option>
+                    <option value="mock">Mock (Test / $0.00)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 4px;">
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="campaign-skip-existing" checked />
+                  <strong>Bereits ausgeführte Queries überspringen</strong> (verhindert doppelte Kosten)
+                </label>
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="campaign-auto-enrich" />
+                  Direkt automatisch Schritt 2 &amp; 3 mitstarten (optional – empfohlen: Schritte getrennt ausführen)
+                </label>
+              </div>
+            </div>
+
+            <!-- Live Cost & Scope Preview Card -->
+            <aside class="preview-box" aria-label="Kostenvorschau">
+              <h3>Kostenvorschau &amp; Start</h3>
+              <div class="preview-stat-grid">
+                <div class="preview-stat">
+                  <div class="preview-stat-label">Neue Queries</div>
+                  <div class="preview-stat-val" id="prev-to-run">0</div>
+                </div>
+                <div class="preview-stat">
+                  <div class="preview-stat-label">Bereits erledigt</div>
+                  <div class="preview-stat-val" id="prev-skipped">0</div>
+                </div>
+                <div class="preview-stat">
+                  <div class="preview-stat-label">Max. SERP-Treffer</div>
+                  <div class="preview-stat-val" id="prev-results">0</div>
+                </div>
+                <div class="preview-stat">
+                  <div class="preview-stat-label">Geschätzte Kosten</div>
+                  <div class="preview-stat-val" id="prev-cost">$0.0000</div>
+                </div>
+              </div>
+
+              <div class="preview-queries">
+                <strong>Geplante Suchbegriffe (Vorschau):</strong>
+                <ul id="prev-sample-list">
+                  <li>Bitte mindestens eine Branche wählen.</li>
+                </ul>
+              </div>
+
+              <button type="button" class="btn btn-launch" id="btn-launch-campaign" disabled>
+                Schritt 1: Suche starten
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-goto-step-2" style="width:100%;">
+                Weiter zu Schritt 2 (Websites analysieren) →
+              </button>
+            </aside>
+          </div>
+        </section>
+
+        <!-- Query History -->
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Bisher ausgeführte Suchanfragen (<span id="queries-count">0</span>)</h2>
+              <span class="muted" id="kpi-domains-sub">Aktiv: – · Gesperrt: – · Unerreichbar: –</span>
+              <span class="muted" id="kpi-cpql-sub" style="margin-left:10px;">Kosten: <strong id="kpi-total-cost">–</strong></span>
+            </div>
+            <button type="button" class="btn btn-danger btn-sm" id="btn-cancel-discovery-tab">
+              Wartende DataForSEO-Jobs abbrechen
+            </button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Suchanfrage</th>
+                  <th>Provider</th>
+                  <th>Läufe</th>
+                  <th>Domains</th>
+                  <th>Erkannte Shops</th>
+                  <th>Qual. Leads</th>
+                  <th>Kosten</th>
+                  <th>CPQL</th>
+                </tr>
+              </thead>
+              <tbody id="queries-tbody">
+                <tr><td colspan="8" class="muted">Noch keine Suchanfragen gespeichert.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- UNTERSEITE 2: WEBSITES ANALYSIEREN -->
+      <div id="discovery-step-2" class="step-subview">
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Schritt 2: Gespeicherte Websites analysieren</h2>
+              <span class="muted">Der Crawler untersucht Startseite, Impressum, Versand, Retouren und Produktseiten der gefundenen Domains.</span>
+            </div>
+          </div>
+
+          <div class="step-kpi-grid">
+            <div class="step-kpi-box">
+              <div class="label">Offen zur Analyse</div>
+              <div class="val" id="step2-kpi-unanalyzed">–</div>
+            </div>
+            <div class="step-kpi-box">
+              <div class="label">Bereits profiliert</div>
+              <div class="val" id="step2-kpi-profiled">–</div>
+            </div>
+            <div class="step-kpi-box">
+              <div class="label">Erkannte Onlineshops</div>
+              <div class="val" id="kpi-shops-detected">–</div>
+            </div>
+            <div class="step-kpi-box">
+              <div class="label">Gecrawlte Websites</div>
+              <div class="val" id="step2-kpi-crawled">–</div>
+            </div>
+          </div>
+
+          <div class="muted" id="kpi-shops-sub" style="margin-bottom:14px;">
+            Erkennt automatisch Shopsystem (Shopify, Shopware, WooCommerce, JTL), geschätzte SKU-Anzahl, monatliches Bestellvolumen, Versanddienstleister und Fulfillment-Status.
+          </div>
+
+          <div class="step-action-bar">
+            <div class="controls-row" style="align-items:center;">
+              <label for="step2-batch-limit" style="font-size:0.84rem;font-weight:600;color:var(--text-muted);">Batch-Größe:</label>
+              <select id="step2-batch-limit" style="min-width:130px;">
+                <option value="25">25 Shops</option>
+                <option value="50" selected>50 Shops</option>
+                <option value="100">100 Shops</option>
+                <option value="250">250 Shops</option>
+              </select>
+              <button type="button" class="btn btn-primary" id="btn-batch-enrich">
+                Schritt 2: Websites analysieren starten
+              </button>
+            </div>
+            <div class="controls-row">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-back-step-1">
+                ← Zurück zu Schritt 1
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-goto-step-3">
+                Weiter zu Schritt 3 (Bewerten) →
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- UNTERSEITE 3: LEADS BEWERTEN -->
+      <div id="discovery-step-3" class="step-subview">
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Schritt 3: Analysierte Shops bewerten &amp; einordnen</h2>
+              <span class="muted">Berechnet Fit-, Intent-, Confidence-Score und geschätztes monatliches Umsatzpotenzial anhand deines Wunschprofils.</span>
+            </div>
+          </div>
+
+          <div class="step-kpi-grid">
+            <div class="step-kpi-box">
+              <div class="label">Profilierte Shops</div>
+              <div class="val" id="step3-kpi-profiled">–</div>
+            </div>
+            <div class="step-kpi-box">
+              <div class="label">Bereits bewertet</div>
+              <div class="val" id="step3-kpi-scored">–</div>
+            </div>
+            <div class="step-kpi-box">
+              <div class="label">Qualifiziert (Tier A/B)</div>
+              <div class="val" id="step3-kpi-qualified">–</div>
+            </div>
+          </div>
+
+          <div class="step-action-bar">
+            <div class="controls-row">
+              <button type="button" class="btn btn-primary" id="btn-step3-rescore">
+                Schritt 3: Alle Shops jetzt bewerten
+              </button>
+              <button type="button" class="btn btn-secondary" id="btn-step3-to-leads">
+                Fertig: Zu den Leads &amp; CRM-Export →
+              </button>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-back-step-2">
+              ← Zurück zu Schritt 2
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+    <!-- ================================================================ -->
+    <!-- VIEW 3: PROFIL & INTEGRATIONEN                                   -->
+    <!-- ================================================================ -->
+    <div id="view-profile" class="view-section">
+      <div class="profile-grid">
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Mein Profil</h2>
+          </div>
+          <form id="profile-form" class="qual-form">
+            <div>
+              <label for="prof-email">E-Mail</label>
+              <input type="email" id="prof-email" disabled />
+            </div>
+            <div>
+              <label for="prof-name">Name</label>
+              <input type="text" id="prof-name" required />
+            </div>
+            <div>
+              <label for="prof-company">Unternehmen</label>
+              <input type="text" id="prof-company" placeholder="z. B. Weber-Simon Fulfillment" />
+            </div>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="submit" class="btn btn-primary">Profil speichern</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">Verbundene Apps &amp; Integrationen</h2>
+              <span class="muted">Aktive CRM-Integrationen erscheinen automatisch im CRM-Export auf der Leads-Seite.</span>
+            </div>
+          </div>
+          <div id="integrations-list" class="integration-grid">
+            <p class="muted">Lade Integrationen…</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+  </div>
+
+  <!-- Confirmation Modal for destructive actions -->
+  <div id="confirm-modal-backdrop" class="confirm-backdrop" aria-hidden="true">
+    <div class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-message">
+      <h3 id="confirm-modal-title">Aktion bestätigen</h3>
+      <p id="confirm-modal-message"></p>
+      <div class="confirm-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-confirm-cancel">Abbrechen</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-confirm-ok">Bestätigen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Evidence & Score Inspector Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true">
+    <aside class="drawer" role="dialog" aria-label="Lead-Details und Evidenzen">
+      <div class="drawer-head">
+        <div>
+          <h2 id="drawer-title">Lead-Inspektor</h2>
+          <div id="drawer-subtitle" class="muted"></div>
+        </div>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          id="btn-close-drawer"
+          aria-label="Schließen (Esc)"
+          title="Schließen (Esc)"
+          style="width:34px;height:34px;padding:0;font-size:1.15rem;line-height:1;"
+        >&times;</button>
+      </div>
+      <div id="drawer-content"></div>
+    </aside>
+  </div>
+
+  <script>
+/* __FLI_SCRIPTS__ */
+  </script>
+</body>
+</html>

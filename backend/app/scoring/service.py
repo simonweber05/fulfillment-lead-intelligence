@@ -4,18 +4,8 @@ import uuid
 
 from sqlalchemy.orm import Session
 
-from app.db.models.intelligence_models import LeadScore
-from app.extraction.fulfillment_extractor import (
-    _sku_count_to_bucket,
-    _volume_to_range,
-    monthly_orders_to_range,
-)
-from app.scoring.engine import ScoringInput, evaluate_icp_score
-from app.scoring.export import LeadExportRow, serialize_leads_to_csv
-from app.scoring.icp_profile import IcpProfileService
-from app.scoring.repository import ScoringRepository
-from app.scoring.revenue import PricingConfigService, calculate_revenue_potential
-from app.scoring.schemas import (
+from app.db.models.scoring_models import LeadScore
+from app.dtos.leads import (
     LeadListItemRead,
     LeadListResponse,
     LeadQualificationResponse,
@@ -24,6 +14,16 @@ from app.scoring.schemas import (
     LeadTier,
     ScoreReasonRead,
 )
+from app.extraction.volume_buckets import (
+    monthly_orders_to_range,
+    sku_count_to_bucket,
+    volume_to_range,
+)
+from app.scoring.engine import ScoringInput, evaluate_icp_score
+from app.scoring.export import LeadExportRow, serialize_leads_to_csv
+from app.scoring.icp_profile import IcpProfileService
+from app.scoring.repository import ScoringRepository
+from app.scoring.revenue import PricingConfigService, calculate_revenue_potential
 
 
 class LeadScoringService:
@@ -178,7 +178,7 @@ class LeadScoringService:
                 if "daily_parcel_volume" in override_updates:
                     vol = int(override_updates["daily_parcel_volume"])
                     if vol > 0:
-                        inferred_range = _volume_to_range(vol)
+                        inferred_range = volume_to_range(vol)
                         profile.parcel_volume_range = inferred_range
                         merged_overrides["parcel_volume_range"] = inferred_range
                         profile.parcel_volume_evidence_type = "verified"
@@ -219,7 +219,7 @@ class LeadScoringService:
                 if "estimated_sku_count" in override_updates:
                     skus = int(override_updates["estimated_sku_count"])
                     if skus > 0:
-                        bucket = _sku_count_to_bucket(skus)
+                        bucket = sku_count_to_bucket(skus)
                         profile.estimated_sku_bucket = bucket
                         merged_overrides["estimated_sku_bucket"] = bucket
                         profile.sku_count_evidence_type = "verified"

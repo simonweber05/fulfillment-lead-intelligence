@@ -7,8 +7,8 @@ from app.domain_registry.repository import (
     ActiveExclusionConflictError,
     ExclusionNotFoundError,
 )
-from app.domain_registry.schemas import ExclusionRead, ExclusionRevokeRequest
 from app.domain_registry.service import DomainRegistryService
+from app.dtos.exclusions import ExclusionRead, ExclusionRevokeRequest
 
 router = APIRouter(prefix="/exclusions", tags=["exclusions"])
 

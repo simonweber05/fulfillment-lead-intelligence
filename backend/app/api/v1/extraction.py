@@ -1,24 +1,19 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel
 
 from app.api.deps import get_entity_extraction_service, get_job_queue
 from app.core.config import settings
+from app.dtos.common import JobEnqueueResponse
+from app.dtos.extraction import EntityProfileRead
 from app.extraction.repository import (
     ExtractionTargetNotFoundError,
     MissingCrawlSnapshotError,
 )
-from app.extraction.schemas import EntityProfileRead
 from app.extraction.service import EntityExtractionService
-from app.workers.queue import JobRecord, RedisJobQueue
+from app.workers.queue import RedisJobQueue
 
 router = APIRouter(prefix="/extraction", tags=["extraction"])
-
-
-class ExtractionEnqueueResponse(BaseModel):
-    job: JobRecord
-    created: bool
 
 
 @router.post("/entities/{public_id}/extract", response_model=EntityProfileRead)
@@ -39,14 +34,14 @@ def extract_entity_profile(
 
 @router.post(
     "/entities/{public_id}/enqueue",
-    response_model=ExtractionEnqueueResponse,
+    response_model=JobEnqueueResponse,
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def enqueue_entity_extraction(
     public_id: uuid.UUID,
     request: Request,
     queue: RedisJobQueue = Depends(get_job_queue),
-) -> ExtractionEnqueueResponse:
+) -> JobEnqueueResponse:
     record, created = await queue.enqueue(
         "extraction.extract_entity",
         {"web_entity_public_id": str(public_id)},
@@ -54,7 +49,7 @@ async def enqueue_entity_extraction(
         max_attempts=settings.worker_max_job_attempts,
         correlation_id=request.headers.get("X-Request-ID"),
     )
-    return ExtractionEnqueueResponse(job=record, created=created)
+    return JobEnqueueResponse(job=record, created=created)
 
 
 @router.get("/entities/{public_id}/profile", response_model=EntityProfileRead)

@@ -1,21 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy.orm import Session
 
-from app.auth.service import (
-    AuthConflictError,
-    AuthError,
-    AuthService,
-    IntegrationRead,
-    IntegrationUpdate,
-    LoginRequest,
-    ProfileUpdateRequest,
-    RegisterRequest,
-    SESSION_COOKIE_NAME,
-    SESSION_TTL_DAYS,
-    UserRead,
-)
-from app.db.models.intelligence_models import User
-from app.db.session import get_db
+from app.api.deps import get_auth_service, get_current_user, get_integration_service
+from app.auth.auth_service import AuthConflictError, AuthError, AuthService
+from app.auth.integration_service import IntegrationService
+from app.auth.security import SESSION_COOKIE_NAME, SESSION_TTL_DAYS
+from app.db.models.auth_models import User
+from app.dtos.auth import LoginRequest, ProfileUpdateRequest, RegisterRequest, UserRead
+from app.dtos.integrations import IntegrationRead, IntegrationUpdate
 
 router = APIRouter(tags=["auth"])
 
@@ -29,24 +20,6 @@ def _set_session_cookie(response: Response, token: str) -> None:
         samesite="lax",
         path="/",
     )
-
-
-def get_auth_service(db: Session = Depends(get_db)) -> AuthService:
-    return AuthService(db)
-
-
-def get_current_user(
-    request: Request,
-    service: AuthService = Depends(get_auth_service),
-) -> User:
-    raw_token = request.cookies.get(SESSION_COOKIE_NAME)
-    user = service.get_user_by_session_token(raw_token)
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Nicht angemeldet. Bitte zuerst einloggen.",
-        )
-    return user
 
 
 @router.post("/auth/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
@@ -109,7 +82,7 @@ def update_me(
 @router.get("/integrations", response_model=list[IntegrationRead])
 def list_integrations(
     user: User = Depends(get_current_user),
-    service: AuthService = Depends(get_auth_service),
+    service: IntegrationService = Depends(get_integration_service),
 ) -> list[IntegrationRead]:
     return service.list_integrations(user)
 
@@ -119,7 +92,7 @@ def connect_integration(
     provider: str,
     payload: IntegrationUpdate,
     user: User = Depends(get_current_user),
-    service: AuthService = Depends(get_auth_service),
+    service: IntegrationService = Depends(get_integration_service),
 ) -> IntegrationRead:
     try:
         return service.upsert_integration(user, provider, payload)
@@ -131,7 +104,7 @@ def connect_integration(
 def disconnect_integration(
     provider: str,
     user: User = Depends(get_current_user),
-    service: AuthService = Depends(get_auth_service),
+    service: IntegrationService = Depends(get_integration_service),
 ) -> Response:
     try:
         service.disconnect_integration(user, provider)

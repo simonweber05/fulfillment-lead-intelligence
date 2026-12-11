@@ -8,16 +8,15 @@ from app.domain_registry.repository import (
     DomainNotFoundError,
     UnknownProviderError,
 )
-from app.domain_registry.schemas import (
+from app.domain_registry.service import DomainRegistryService
+from app.dtos.domains import (
     DomainDetailRead,
     DomainIngestRequest,
     DomainIngestResponse,
     DomainLifecycleStatus,
     DomainListResponse,
-    ExclusionCreateRequest,
-    ExclusionRead,
 )
-from app.domain_registry.service import DomainRegistryService
+from app.dtos.exclusions import ExclusionCreateRequest, ExclusionRead
 
 router = APIRouter(prefix="/domains", tags=["domains"])
 

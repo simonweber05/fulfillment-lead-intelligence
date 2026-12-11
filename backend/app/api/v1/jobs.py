@@ -1,28 +1,15 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
-from app.api.deps import get_job_queue
-from app.db.models.discovery_models import DiscoveryQuery
-from app.db.models.registry_models import DiscoveryProvider
-from app.db.session import get_db
-from app.workers.queue import JobRecord, RedisJobQueue
+from app.api.deps import get_discovery_repository, get_job_queue
+from app.discovery.repository import DiscoveryRepository
+from app.dtos.jobs import CancelJobsResponse, JobRecord
+from app.workers.queue import RedisJobQueue
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 DISCOVERY_JOB_TYPES: set[str] = {"discovery.run_query", "discovery.dispatch_due"}
-
-
-class CancelJobsResponse(BaseModel):
-    cancelled_count: int
-    cancelled_from_pending: int
-    cancelled_from_delayed: int
-    cleared_processing: int = 0
-    cancelled_job_ids: list[str] = Field(default_factory=list)
-    provider_filter: str | None = None
 
 
 @router.get("/metrics")
@@ -54,21 +41,12 @@ async def cancel_queued_discovery_jobs(
             "Leer lassen oder '*' für alle wartenden Discovery-Jobs."
         ),
     ),
-    db: Session = Depends(get_db),
+    discovery_repo: DiscoveryRepository = Depends(get_discovery_repository),
     queue: RedisJobQueue = Depends(get_job_queue),
 ) -> CancelJobsResponse:
     normalized_provider = (provider_code or "").strip().lower()
     if normalized_provider and normalized_provider != "*":
-        query_uuids = list(
-            db.execute(
-                select(DiscoveryQuery.public_id)
-                .join(DiscoveryProvider, DiscoveryProvider.id == DiscoveryQuery.provider_id)
-                .where(DiscoveryProvider.code == normalized_provider)
-            )
-            .scalars()
-            .all()
-        )
-        query_id_set = {str(qid) for qid in query_uuids}
+        query_id_set = discovery_repo.list_query_public_ids_by_provider(normalized_provider)
         result = await queue.cancel_queued_jobs(
             job_types={"discovery.run_query"},
             query_public_ids=query_id_set,

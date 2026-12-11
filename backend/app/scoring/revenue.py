@@ -1,13 +1,12 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
-import uuid
 
-from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models.intelligence_models import PricingConfig
+from app.db.models.scoring_models import PricingConfig
+from app.dtos.pricing import PricingConfigRead, PricingConfigUpdate
 
 DEFAULT_PRICING_CONFIG_KEY = "weber_simon_standard_v1"
 DEFAULT_PRICING_DISPLAY_NAME = "Weber-Simon Standard-Preismodell"
@@ -26,36 +25,6 @@ MONTHLY_ORDER_RANGE_MIDPOINTS: dict[str, int] = {
     "1500_4000": 2500,
     "4000_plus": 5000,
 }
-
-
-class PricingConfigRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    public_id: uuid.UUID
-    config_key: str
-    display_name: str
-    is_active: bool
-    working_days_per_month: int
-    pick_pack_fee_eur: Decimal
-    monthly_storage_fee_eur: Decimal
-    monthly_base_fee_eur: Decimal
-    target_monthly_revenue_eur: Decimal
-    updated_at: datetime
-
-
-class PricingConfigUpdate(BaseModel):
-    display_name: str | None = Field(default=None, min_length=2, max_length=200)
-    working_days_per_month: int | None = Field(default=None, ge=1, le=31)
-    pick_pack_fee_eur: Decimal | None = Field(default=None, ge=Decimal("0.00"), le=Decimal("999.99"))
-    monthly_storage_fee_eur: Decimal | None = Field(
-        default=None, ge=Decimal("0.00"), le=Decimal("99999.99")
-    )
-    monthly_base_fee_eur: Decimal | None = Field(
-        default=None, ge=Decimal("0.00"), le=Decimal("99999.99")
-    )
-    target_monthly_revenue_eur: Decimal | None = Field(
-        default=None, gt=Decimal("0.00"), le=Decimal("999999.99")
-    )
 
 
 @dataclass(frozen=True)

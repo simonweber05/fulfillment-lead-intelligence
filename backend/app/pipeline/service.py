@@ -4,13 +4,20 @@ import uuid
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.auth.integration_service import (
+    get_active_dataforseo_credentials_from_db,
+    get_active_hubspot_token_from_db,
+)
+from app.core.config import settings
 from app.crawler.safe_client import SafeHttpClient
 from app.crawler.service import WebsiteCrawlerService
+from app.db.models.crawler_models import CrawlRun
 from app.db.models.discovery_models import DiscoveryRun
-from app.db.models.intelligence_models import EntityProfile, LeadScore
+from app.db.models.extraction_models import EntityProfile
 from app.db.models.registry_models import Domain, DomainDiscovery, DomainExclusion, WebEntity
+from app.db.models.scoring_models import LeadScore
+from app.dtos.pipeline import EntityEnrichmentResult, PipelineWorkflowStatusRead
 from app.extraction.service import EntityExtractionService
-from app.pipeline.schemas import EntityEnrichmentResult
 from app.scoring.service import LeadScoringService
 
 
@@ -189,3 +196,52 @@ class LeadPipelineService:
             .limit(limit)
         )
         return list(self._db.execute(stmt).scalars().all())
+
+    def get_workflow_status(
+        self,
+        *,
+        queue_metrics: dict[str, int],
+    ) -> PipelineWorkflowStatusRead:
+        domains_discovered = int(self._db.execute(select(func.count(Domain.id))).scalar_one())
+        entities_total = int(self._db.execute(select(func.count(WebEntity.id))).scalar_one())
+        entities_crawled = int(
+            self._db.execute(
+                select(func.count(func.distinct(CrawlRun.web_entity_id)))
+            ).scalar_one()
+        )
+        entities_profiled = int(
+            self._db.execute(select(func.count(EntityProfile.id))).scalar_one()
+        )
+        leads_scored = int(self._db.execute(select(func.count(LeadScore.id))).scalar_one())
+        qualified_leads = int(
+            self._db.execute(
+                select(func.count(LeadScore.id)).where(LeadScore.is_qualified_lead.is_(True))
+            ).scalar_one()
+        )
+        entities_unanalyzed = len(self.find_unanalyzed_entity_ids(limit=10000))
+        entities_unscored = max(0, entities_profiled - leads_scored)
+
+        db_dfs_login, db_dfs_pw = get_active_dataforseo_credentials_from_db(self._db)
+        dataforseo_connected = bool(
+            (db_dfs_login and db_dfs_pw)
+            or (settings.dataforseo_login and settings.dataforseo_password)
+        )
+        hubspot_connected = bool(
+            get_active_hubspot_token_from_db(self._db) or settings.hubspot_access_token
+        )
+
+        return PipelineWorkflowStatusRead(
+            domains_discovered=domains_discovered,
+            entities_total=entities_total,
+            entities_unanalyzed=entities_unanalyzed,
+            entities_crawled=entities_crawled,
+            entities_profiled=entities_profiled,
+            entities_unscored=entities_unscored,
+            leads_scored=leads_scored,
+            qualified_leads=qualified_leads,
+            queue_pending=int(queue_metrics.get("pending", 0)),
+            queue_pending_discovery=int(queue_metrics.get("pending_discovery", 0)),
+            queue_processing=int(queue_metrics.get("processing", 0)),
+            dataforseo_connected=dataforseo_connected,
+            hubspot_connected=hubspot_connected,
+        )

@@ -2,191 +2,27 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 import re
 
+from app.extraction.fulfillment_patterns import (
+    CARRIER_PATTERNS,
+    EXPLICIT_DAILY_PARCEL_PATTERN,
+    EXPLICIT_MONTHLY_ORDER_PATTERN,
+    FREE_SHIPPING_PATTERN,
+    FULFILLMENT_RULES,
+    GROWTH_SIGNAL_RULES,
+    MARKETPLACE_PATTERNS,
+    PRODUCT_URL_PATTERN,
+    RETURN_EXTERNAL_PATTERN,
+    RETURN_INHOUSE_PATTERN,
+    SKU_TEXT_COUNT_PATTERNS,
+    UNIQUE_PRODUCT_HREF_PATTERN,
+    WAREHOUSE_HOME_PATTERN,
+    WAREHOUSE_OWN_PATTERN,
+)
 from app.extraction.types import EvidenceDraft, EvidenceType, PageSnapshotInput
-
-CARRIER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("DHL", re.compile(r"\b(DHL(?:\s+Paket|\s+Express|\s+Warenpost)?)\b", re.IGNORECASE)),
-    ("Deutsche Post", re.compile(r"\b(Deutsche\s+Post)\b", re.IGNORECASE)),
-    ("DPD", re.compile(r"\b(DPD)\b")),
-    ("Hermes", re.compile(r"\b(Hermes)\b")),
-    ("GLS", re.compile(r"\b(GLS)\b")),
-    ("UPS", re.compile(r"\b(UPS)\b")),
-    ("FedEx", re.compile(r"\b(FedEx)\b", re.IGNORECASE)),
-)
-
-FULFILLMENT_RULES: tuple[tuple[str, Decimal, re.Pattern[str]], ...] = (
-    (
-        "self_fulfillment_hint",
-        Decimal("0.880"),
-        re.compile(
-            r"(aus\s+unserem\s+eigenen\s+lager|eigenlager|in\s+unserem\s+eigenen\s+lager|"
-            r"aus\s+unserer\s+manufaktur|von\s+hand\s+verpackt|liebevoll\s+von\s+hand\s+gepackt|"
-            r"direkt\s+aus\s+unserem\s+lager|versenden\s+wir\s+selbst|versand\s+direkt\s+ab\s+werk|"
-            r"abholung\s+in\s+unserem\s+lager|selbstabholung\s+vor\s+ort)",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "external_3pl_hint",
-        Decimal("0.880"),
-        re.compile(
-            r"(fulfillment[- ]?partner|fulfillment[- ]?dienstleister|logistikpartner|"
-            r"versand\s+durch\s+amazon|amazon\s+fba|externes\s+logistikzentrum|"
-            r"fulfillment\s+by\s+[a-z0-9äöüß-]+|\b3pl\b|"
-            r"\b(?:warehousing1|alaiko|fiege\s+fulfillment|arvato\s+supply\s+chain|"
-            r"dhl\s+fulfillment|jtl[- ]?ffn)\b)",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "fast_dispatch_hint",
-        Decimal("0.800"),
-        re.compile(
-            r"(versand\s+innerhalb\s+von\s+24\s*h|noch\s+heute\s+versendet|"
-            r"lieferzeit\s*1\s*[-–]\s*2\s*werktage|same[- ]?day[- ]?versand|"
-            r"am\s+selben\s+tag\s+versendet)",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "international_shipping",
-        Decimal("0.820"),
-        re.compile(
-            r"(eu[- ]?weiter\s+versand|weltweiter\s+versand|"
-            r"lieferung\s+nach\s+österreich\s+und\s+in\s+die\s+schweiz|"
-            r"versand\s+in\s+(?:die\s+gesamte\s+eu|über\s+\d+\s+länder))",
-            re.IGNORECASE,
-        ),
-    ),
-)
-
-WAREHOUSE_OWN_PATTERN = re.compile(
-    r"(eigenes\s+lager|eigenlager|aus\s+unserem\s+lager|lagerverkauf|ab\s+werk|"
-    r"lagerhalle|versandlager)",
-    re.IGNORECASE,
-)
-
-WAREHOUSE_HOME_PATTERN = re.compile(
-    r"(aus\s+unserer\s+manufaktur|aus\s+unserem\s+atelier|aus\s+unserer\s+werkstatt|"
-    r"kleine\s+manufaktur|von\s+hand\s+verpackt)",
-    re.IGNORECASE,
-)
-
-RETURN_EXTERNAL_PATTERN = re.compile(
-    r"(retourenzentrum|rücksendung\s+an\s+unseren?\s+(?:logistik|fulfillment)[- ]?partner|"
-    r"retourenadresse\s*:?\s*[^.\n]{0,60}(?:logistik|fulfillment|gmbh\s+c/o|c/o))",
-    re.IGNORECASE,
-)
-
-RETURN_INHOUSE_PATTERN = re.compile(
-    r"(rücksendung(?:en)?\s+(?:bitte\s+)?an\s+(?:unsere\s+(?:firmen)?adresse|unser\s+lager|uns\s+zurück)|"
-    r"retoure(?:n)?\s+(?:bitte\s+)?direkt\s+an\s+uns|"
-    r"senden\s+sie\s+die\s+ware\s+an\s+uns\s+zurück)",
-    re.IGNORECASE,
-)
-
-MARKETPLACE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    (
-        "Amazon",
-        re.compile(
-            r"(amazon\.de/(?:shops|stores|dp|s\?)|auch\s+auf\s+amazon|amazon\s+brand\s+store)",
-            re.IGNORECASE,
-        ),
-    ),
-    ("eBay", re.compile(r"(ebay\.de/(?:str|usr|itm)|unser\s+ebay[- ]?shop)", re.IGNORECASE)),
-    ("Kaufland", re.compile(r"(kaufland\.de/(?:product|s/)|auch\s+auf\s+kaufland)", re.IGNORECASE)),
-    ("Etsy", re.compile(r"(etsy\.com/(?:de/)?shop/|auch\s+auf\s+etsy)", re.IGNORECASE)),
-    ("OTTO", re.compile(r"(otto\.de/shops/|auch\s+auf\s+otto\.de)", re.IGNORECASE)),
-    ("Galaxus", re.compile(r"(galaxus\.(?:de|ch)/|auch\s+bei\s+galaxus)", re.IGNORECASE)),
-    ("Zalando", re.compile(r"(zalando\.de/|auch\s+auf\s+zalando)", re.IGNORECASE)),
-)
-
-GROWTH_SIGNAL_RULES: tuple[tuple[str, str, Decimal, re.Pattern[str]], ...] = (
-    (
-        "hiring_logistics",
-        "Sucht Lager-/Versandpersonal",
-        Decimal("0.900"),
-        re.compile(
-            r"\b(lagermitarbeiter(?:in)?|kommissionierer(?:in)?|versandmitarbeiter(?:in)?|"
-            r"lagerlogistik(?:er)?|packer(?:in)?\s+gesucht|mitarbeiter(?:in)?\s+(?:im\s+)?lager|"
-            r"fulfillment[- ]?manager(?:in)?)\b",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "hiring_general",
-        "Aktive Stellenangebote / Teamwachstum",
-        Decimal("0.820"),
-        re.compile(
-            r"(wir\s+stellen\s+ein|offene\s+stellen|verstärkung\s+für\s+unser\s+team|"
-            r"werde\s+teil\s+unseres\s+teams|aktuelle\s+stellenangebote)",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "b2b_wholesale",
-        "B2B- / Großhandelskanal vorhanden",
-        Decimal("0.840"),
-        re.compile(
-            r"\b(händleranfragen|b2b[- ]?(?:shop|kunden|portal)|großhandel(?:skunden)?|"
-            r"wiederverkäufer\s+gesucht)\b",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "international_expansion",
-        "Internationaler Versand / Expansion",
-        Decimal("0.820"),
-        re.compile(
-            r"(eu[- ]?weiter\s+versand|weltweiter\s+versand|"
-            r"lieferung\s+nach\s+österreich\s+und\s+in\s+die\s+schweiz|"
-            r"versand\s+in\s+über\s+\d+\s+länder)",
-            re.IGNORECASE,
-        ),
-    ),
-)
-
-FREE_SHIPPING_PATTERN = re.compile(
-    r"(?:versandkostenfrei|kostenloser\s+versand)\s+ab\s+(\d{1,3}(?:[,.]\d{2})?)\s*(?:€|eur)",
-    re.IGNORECASE,
-)
-
-EXPLICIT_DAILY_PARCEL_PATTERN = re.compile(
-    r"(?:über|mehr\s+als|rund|ca\.?)\s+(\d{2,5})\s+"
-    r"(?:pakete|bestellungen|sendungen)\s+(?:pro\s+tag|täglich|am\s+tag)",
-    re.IGNORECASE,
-)
-
-EXPLICIT_MONTHLY_ORDER_PATTERN = re.compile(
-    r"(?:über|mehr\s+als|rund|ca\.?)\s+(\d{2,6})\s+"
-    r"(?:pakete|bestellungen|sendungen)\s+(?:pro\s+monat|monatlich|im\s+monat)",
-    re.IGNORECASE,
-)
-
-SKU_TEXT_COUNT_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(
-        r"(?:von|aus)\s+(\d{1,5})\s+(?:produkten|artikeln|ergebnissen|products|items)\b",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        r"\b(\d{2,5})\s+(?:produkte|artikel|products)\s+(?:gefunden|verfügbar|im\s+sortiment|im\s+shop)\b",
-        re.IGNORECASE,
-    ),
-    re.compile(
-        r"(?:über|mehr\s+als|rund)\s+(\d{2,5})\s+(?:verschiedene\s+)?(?:produkte|artikel|skus)\b",
-        re.IGNORECASE,
-    ),
-    re.compile(r'"numberOfItems"\s*:\s*(\d{1,5})', re.IGNORECASE),
-)
-
-UNIQUE_PRODUCT_HREF_PATTERN = re.compile(
-    r"""href\s*=\s*["']([^"'?#]*(?:/products/|/produkt/|/product/|/p/|/detail/|/artikel/)[^"'?#]+)["']""",
-    re.IGNORECASE,
-)
-
-PRODUCT_URL_PATTERN = re.compile(
-    r"(/products/|/produkt/|/product/|/p/|/detail/|/artikel/)",
-    re.IGNORECASE,
+from app.extraction.volume_buckets import (
+    monthly_orders_to_range,
+    sku_count_to_bucket,
+    volume_to_range,
 )
 
 
@@ -216,18 +52,6 @@ def _snippet(text: str, match: re.Match[str], radius: int = 45) -> str:
     start = max(0, match.start() - radius)
     end = min(len(text), match.end() + radius)
     return " ".join(text[start:end].split())[:240]
-
-
-def _sku_count_to_bucket(sku_count: int | None) -> str:
-    if sku_count is None or sku_count <= 0:
-        return "unknown"
-    if sku_count <= 25:
-        return "micro_1_25"
-    if sku_count <= 250:
-        return "small_26_250"
-    if sku_count <= 2500:
-        return "medium_251_2500"
-    return "large_2500_plus"
 
 
 def _extract_sku_count(
@@ -267,39 +91,16 @@ def _extract_sku_count(
 
     if verified_counts:
         best_verified = max(verified_counts)
-        return best_verified, "verified", _sku_count_to_bucket(best_verified)
+        return best_verified, "verified", sku_count_to_bucket(best_verified)
 
     if unique_product_urls:
         est_count = len(unique_product_urls)
-        # Wenn nur wenige Links auf der Startseite sichtbar waren, konservativ als Untergrenze schätzen
-        return est_count, "estimated", _sku_count_to_bucket(est_count)
+        return est_count, "estimated", sku_count_to_bucket(est_count)
 
     if raw_link_hits > 0:
-        return raw_link_hits, "estimated", _sku_count_to_bucket(raw_link_hits)
+        return raw_link_hits, "estimated", sku_count_to_bucket(raw_link_hits)
 
     return None, "unknown", "unknown"
-
-
-def _volume_to_range(daily_volume: int) -> str:
-    if daily_volume < 10:
-        return "0-10"
-    if daily_volume < 25:
-        return "10-25"
-    if daily_volume < 50:
-        return "25-50"
-    if daily_volume < 100:
-        return "50-100"
-    return "100+"
-
-
-def monthly_orders_to_range(monthly_orders: int) -> str:
-    if monthly_orders < 500:
-        return "under_500"
-    if monthly_orders <= 1500:
-        return "500_1500"
-    if monthly_orders <= 4000:
-        return "1500_4000"
-    return "4000_plus"
 
 
 def _estimate_monthly_order_range(
@@ -314,7 +115,6 @@ def _estimate_monthly_order_range(
     if explicit_monthly_orders is not None:
         return monthly_orders_to_range(explicit_monthly_orders), "verified"
 
-    # Konservative Schätzung: mindestens 2 unabhängige Skalierungsindizien
     scale_points = 0
     indicator_count = 0
 
@@ -370,10 +170,8 @@ def _estimate_parcel_volume_range(
     signals: dict[str, object],
 ) -> tuple[str, EvidenceType]:
     if explicit_daily_volume is not None:
-        return _volume_to_range(explicit_daily_volume), "verified"
+        return volume_to_range(explicit_daily_volume), "verified"
 
-    # Konservative Schätzung: mindestens zwei unabhängige Skalierungsindizien erforderlich.
-    # Ein einzelner Carrier (z. B. nur DHL) reicht ausdrücklich NICHT für eine Volumenschätzung.
     scale_points = 0
     indicator_count = 0
 
@@ -655,7 +453,6 @@ def extract_fulfillment_signals(pages: list[PageSnapshotInput]) -> FulfillmentEx
     has_3pl_hint = bool(signals.get("external_3pl_hint"))
     has_hiring_logistics = "hiring_logistics" in growth_signal_keys
 
-    # Return-Prozess ableiten
     if return_external_found:
         return_process = "external"
     elif return_inhouse_found:
@@ -663,7 +460,6 @@ def extract_fulfillment_signals(pages: list[PageSnapshotInput]) -> FulfillmentEx
     else:
         return_process = "unknown"
 
-    # Lagertyp ableiten
     if has_3pl_hint and not has_self_hint and not warehouse_own_found:
         warehouse_type = "external"
     elif warehouse_own_found or has_hiring_logistics:
@@ -673,7 +469,6 @@ def extract_fulfillment_signals(pages: list[PageSnapshotInput]) -> FulfillmentEx
     else:
         warehouse_type = "unknown"
 
-    # Fulfillment-Status evidenzbasiert klassifizieren (Carrier allein reicht NICHT)
     fulfillment_status: str = "unknown"
     fulfillment_status_evidence_type: EvidenceType = "unknown"
 
@@ -712,7 +507,6 @@ def extract_fulfillment_signals(pages: list[PageSnapshotInput]) -> FulfillmentEx
         signals=signals,
     )
 
-    # Zusammenfassung auch in fulfillment_signals für Abwärtskompatibilität spiegeln
     signals["fulfillment_status"] = fulfillment_status
     signals["fulfillment_status_evidence_type"] = fulfillment_status_evidence_type
     signals["parcel_volume_range"] = parcel_volume_range

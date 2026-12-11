@@ -3,7 +3,7 @@ import uuid
 
 from sqlalchemy.orm import Session
 
-from app.db.models.intelligence_models import EntityProfile
+from app.db.models.extraction_models import EntityProfile
 from app.extraction.fulfillment_extractor import extract_fulfillment_signals
 from app.extraction.imprint_extractor import extract_company_identity
 from app.extraction.repository import ExtractionRepository

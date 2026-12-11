@@ -34,6 +34,19 @@ class DiscoveryRepository:
         ).all()
         return {row.id: str(row.code) for row in rows}
 
+    def list_query_public_ids_by_provider(self, provider_code: str) -> set[str]:
+        normalized = provider_code.strip().lower()
+        query_uuids = list(
+            self._db.execute(
+                select(DiscoveryQuery.public_id)
+                .join(DiscoveryProvider, DiscoveryProvider.id == DiscoveryQuery.provider_id)
+                .where(DiscoveryProvider.code == normalized)
+            )
+            .scalars()
+            .all()
+        )
+        return {str(qid) for qid in query_uuids}
+
     def upsert_query(
         self,
         *,

@@ -1,361 +1,32 @@
-from dataclasses import dataclass, field
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Literal
 
-from app.scoring.icp_profile import IcpProfileConfig, build_default_weber_simon_config
-
-SCORING_VERSION = "icp_v2"
-
-LeadType = Literal["new_fulfillment", "fulfillment_switch", "unknown"]
-
-CORE_WMS_PLATFORMS: frozenset[str] = frozenset(
-    {"shopify", "woocommerce", "shopware", "jtl_shop"}
+from app.dtos.icp_profiles import IcpProfileConfig
+from app.scoring.icp_profile import build_default_weber_simon_config
+from app.scoring.proximity import (
+    MONTHLY_BRACKET_LABELS,
+    compute_order_bracket_proximity,
+    compute_range_proximity,
+    resolve_monthly_order_bracket,
 )
-SECONDARY_PLATFORMS: frozenset[str] = frozenset({"magento", "oxid", "prestashop"})
-REGIONAL_CORRIDOR_PREFIXES: tuple[str, ...] = (
-    "60",
-    "61",
-    "63",
-    "64",
-    "65",
-    "67",
-    "68",
-    "69",
-    "76",
+from app.scoring.recommendations import (
+    build_sales_recommendation,
+    determine_lead_type,
+    determine_tier,
+    evaluate_gatekeeper,
+    resolve_fulfillment_status,
 )
-TARGET_SKU_BUCKETS: frozenset[str] = frozenset({"small_26_250", "medium_251_2500"})
-
-
-@dataclass(frozen=True)
-class ScoringInput:
-    domain_lifecycle_status: str
-    has_active_exclusion: bool
-    is_ecommerce_shop: bool
-    shop_confidence: Decimal
-    detected_platform: str | None
-    is_german_relevant: bool
-    legal_form: str | None
-    vat_id: str | None
-    registration_number: str | None
-    postal_code: str | None
-    city: str | None
-    contact_emails: list[str] = field(default_factory=list)
-    contact_phones: list[str] = field(default_factory=list)
-    decision_makers: list[dict[str, str]] = field(default_factory=list)
-    shipping_carriers: list[str] = field(default_factory=list)
-    fulfillment_signals: dict[str, object] = field(default_factory=dict)
-    fulfillment_status: str = "unknown"
-    fulfillment_status_evidence_type: str = "unknown"
-    daily_parcel_volume: int | None = None
-    parcel_volume_range: str = "unknown"
-    parcel_volume_evidence_type: str = "unknown"
-    estimated_monthly_orders: int | None = None
-    monthly_order_range: str = "unknown"
-    monthly_order_evidence_type: str = "unknown"
-    estimated_sku_count: int | None = None
-    sku_count_evidence_type: str = "unknown"
-    warehouse_type: str = "unknown"
-    return_process: str = "unknown"
-    marketplaces: list[str] = field(default_factory=list)
-    growth_signals: list[dict[str, str]] = field(default_factory=list)
-    estimated_sku_bucket: str = "unknown"
-
-
-@dataclass(frozen=True)
-class ScoreReason:
-    dimension: str
-    code: str
-    points: float
-    reason: str
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "dimension": self.dimension,
-            "code": self.code,
-            "points": self.points,
-            "reason": self.reason,
-        }
-
-
-@dataclass(frozen=True)
-class ScoringResult:
-    scoring_version: str
-    total_score: Decimal
-    fit_score: Decimal
-    intent_score: Decimal
-    confidence_score: Decimal
-    tier: str
-    is_qualified_lead: bool
-    lead_type: LeadType
-    sales_recommendation: str
-    disqualification_reasons: list[str]
-    dimension_scores: dict[str, float]
-    score_reasons: list[ScoreReason]
+from app.scoring.types import (
+    SCORING_VERSION,
+    LeadType,
+    ScoreReason,
+    ScoringInput,
+    ScoringResult,
+)
 
 
 def _quantize_score(value: float) -> Decimal:
     clamped = max(0.0, min(100.0, value))
     return Decimal(str(clamped)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-
-
-def _evaluate_gatekeeper(
-    data: ScoringInput,
-    profile: IcpProfileConfig,
-) -> tuple[list[str], list[ScoreReason]]:
-    disqualifications: list[str] = []
-    reasons: list[ScoreReason] = []
-
-    if data.domain_lifecycle_status in ("excluded", "blocked"):
-        code = "domain_excluded_or_blocked"
-        disqualifications.append(code)
-        reasons.append(
-            ScoreReason(
-                dimension="gatekeeper",
-                code=code,
-                points=0.0,
-                reason=f"Domain hat Lifecycle-Status '{data.domain_lifecycle_status}'.",
-            )
-        )
-
-    if data.has_active_exclusion:
-        code = "active_domain_exclusion"
-        disqualifications.append(code)
-        reasons.append(
-            ScoreReason(
-                dimension="gatekeeper",
-                code=code,
-                points=0.0,
-                reason="Aktive Domain-Sperre für Scope 'all' oder 'sales' vorhanden.",
-            )
-        )
-
-    if profile.require_ecommerce_shop and not data.is_ecommerce_shop:
-        code = "not_ecommerce_shop"
-        disqualifications.append(code)
-        reasons.append(
-            ScoreReason(
-                dimension="gatekeeper",
-                code=code,
-                points=0.0,
-                reason="WebEntity wurde nicht als E-Commerce-Shop verifiziert.",
-            )
-        )
-
-    if profile.require_german_relevance and not data.is_german_relevant:
-        code = "not_german_relevant"
-        disqualifications.append(code)
-        reasons.append(
-            ScoreReason(
-                dimension="gatekeeper",
-                code=code,
-                points=0.0,
-                reason="Kein DACH-/Deutschland-Bezug erkannt.",
-            )
-        )
-
-    return disqualifications, reasons
-
-
-def _determine_tier(
-    total_score: Decimal,
-    profile: IcpProfileConfig,
-) -> tuple[str, bool]:
-    thresholds = profile.tier_thresholds
-    if total_score >= Decimal(str(thresholds.tier_a_min)):
-        return "A", True
-    if total_score >= Decimal(str(thresholds.tier_b_min)):
-        return "B", True
-    if total_score >= Decimal(str(thresholds.tier_c_min)):
-        return "C", False
-    return "D", False
-
-
-def _resolve_fulfillment_status(data: ScoringInput) -> tuple[str, str]:
-    status = (data.fulfillment_status or "unknown").strip().lower()
-    ev_type = (data.fulfillment_status_evidence_type or "unknown").strip().lower()
-    if status != "unknown":
-        return status, ev_type
-
-    # Abwärtskompatibilität, falls ältere Aufrufer nur fulfillment_signals übergeben
-    signals = data.fulfillment_signals or {}
-    has_self = bool(signals.get("self_fulfillment_hint"))
-    has_3pl = bool(signals.get("external_3pl_hint"))
-    if has_self and has_3pl:
-        return "mixed", "inferred"
-    if has_3pl:
-        return "3pl", "verified"
-    if has_self:
-        return "self_fulfilled", "verified"
-    return "unknown", "unknown"
-
-
-MONTHLY_BRACKET_ORDER: tuple[str, ...] = (
-    "under_500",
-    "500_1500",
-    "1500_4000",
-    "4000_plus",
-)
-
-MONTHLY_BRACKET_LABELS: dict[str, str] = {
-    "under_500": "unter 500/Monat",
-    "500_1500": "500–1.500/Monat",
-    "1500_4000": "1.500–4.000/Monat",
-    "4000_plus": "4.000+/Monat",
-}
-
-
-def _resolve_monthly_order_bracket(data: ScoringInput) -> tuple[str, str, int | None]:
-    if data.estimated_monthly_orders is not None and data.estimated_monthly_orders > 0:
-        mo = int(data.estimated_monthly_orders)
-        if mo < 500:
-            return "under_500", "verified", mo
-        if mo <= 1500:
-            return "500_1500", "verified", mo
-        if mo <= 4000:
-            return "1500_4000", "verified", mo
-        return "4000_plus", "verified", mo
-
-    if data.daily_parcel_volume is not None and data.daily_parcel_volume > 0:
-        mo = int(data.daily_parcel_volume) * 22
-        if mo < 500:
-            return "under_500", "verified", mo
-        if mo <= 1500:
-            return "500_1500", "verified", mo
-        if mo <= 4000:
-            return "1500_4000", "verified", mo
-        return "4000_plus", "verified", mo
-
-    raw_range = (data.monthly_order_range or "unknown").strip()
-    if raw_range in MONTHLY_BRACKET_LABELS:
-        ev = (data.monthly_order_evidence_type or "estimated").strip().lower()
-        return raw_range, ev if ev != "unknown" else "estimated", None
-
-    # Fallback auf ältere Tages-Range
-    legacy_map = {
-        "0-10": "under_500",
-        "10-25": "under_500",
-        "25-50": "500_1500",
-        "50-100": "1500_4000",
-        "100+": "1500_4000",
-    }
-    if data.parcel_volume_range in legacy_map:
-        ev = (data.parcel_volume_evidence_type or "estimated").strip().lower()
-        return legacy_map[data.parcel_volume_range], ev if ev != "unknown" else "estimated", None
-
-    return "unknown", "unknown", None
-
-
-MONTHLY_BRACKET_BOUNDS: dict[str, tuple[int, int]] = {
-    "under_500": (1, 499),
-    "500_1500": (500, 1500),
-    "1500_4000": (1501, 4000),
-    "4000_plus": (4001, 15000),
-}
-
-MONTHLY_BRACKET_MIDPOINTS: dict[str, int] = {
-    "under_500": 250,
-    "500_1500": 1000,
-    "1500_4000": 2500,
-    "4000_plus": 5000,
-}
-
-
-def _compute_range_proximity(value: float, low: float, high: float) -> float:
-    """
-    Liefert 1.0, wenn `value` im Zielbereich [low, high] liegt,
-    und fällt stufenlos ab, je weiter `value` außerhalb liegt.
-    """
-    if value <= 0.0:
-        return 0.0
-    if low <= value <= high:
-        return 1.0
-    if value < low:
-        return max(0.05, min(1.0, value / max(1.0, low)))
-    return max(0.05, min(1.0, high / value))
-
-
-def _compute_order_bracket_proximity(
-    *,
-    resolved_monthly_orders: int | None,
-    order_bracket: str,
-    selected_brackets: set[str],
-) -> float:
-    if not selected_brackets or order_bracket == "unknown":
-        return 0.0
-    if order_bracket in selected_brackets:
-        return 1.0
-
-    # Stufenlose Nähe zum nächstgelegenen gewählten Bestell-Korridor berechnen
-    effective_orders = float(
-        resolved_monthly_orders
-        if resolved_monthly_orders is not None
-        else MONTHLY_BRACKET_MIDPOINTS.get(order_bracket, 0)
-    )
-    if effective_orders <= 0.0:
-        return 0.0
-
-    best = 0.0
-    for sel in selected_brackets:
-        bounds = MONTHLY_BRACKET_BOUNDS.get(sel)
-        if bounds is None:
-            continue
-        prox = _compute_range_proximity(effective_orders, float(bounds[0]), float(bounds[1]))
-        if prox > best:
-            best = prox
-    return best
-
-
-def _determine_lead_type(fulfillment_status: str, warehouse_type: str) -> LeadType:
-    if fulfillment_status in ("self_fulfilled", "mixed") or warehouse_type in (
-        "home",
-        "own_warehouse",
-    ):
-        return "new_fulfillment"
-    if fulfillment_status == "3pl" or warehouse_type == "external":
-        return "fulfillment_switch"
-    return "unknown"
-
-
-def _build_sales_recommendation(
-    *,
-    tier: str,
-    lead_type: LeadType,
-    parcel_volume_range: str,
-    parcel_volume_evidence_type: str,
-    confidence_score: Decimal,
-    has_hiring_logistics: bool,
-) -> str:
-    if lead_type == "new_fulfillment":
-        vol_hint = (
-            "Versandvolumen vor konkreter Angebotskalkulation verifizieren."
-            if parcel_volume_range == "unknown" or parcel_volume_evidence_type != "verified"
-            else f"Versandvolumen ({parcel_volume_range}/Tag) liegt vor."
-        )
-        if has_hiring_logistics:
-            return (
-                f"Priorität {tier}: Akutes Outsourcing-Potenzial (Eigenabwicklung + Suche nach Lagerpersonal). "
-                f"{vol_hint}"
-            )
-        return (
-            f"Priorität {tier}: Kontaktaufnahme prüfen – Eigenabwicklung erkennbar (New Fulfillment). "
-            f"{vol_hint}"
-        )
-
-    if lead_type == "fulfillment_switch":
-        return (
-            f"Priorität {tier}: Bestehender 3PL-Partner erkannt (Fulfillment Switch). "
-            "Vor Ansprache Wechselanlässe (Wachstum, neue Kanäle, Standortnähe) prüfen."
-        )
-
-    if confidence_score < Decimal("50.00"):
-        return (
-            f"Priorität {tier}: Geringe Datenbelastbarkeit (Confidence {confidence_score}%). "
-            "Versandprozess und Paketvolumen zunächst manuell recherchieren."
-        )
-    return (
-        f"Priorität {tier}: Versandabwicklung noch unbekannt. "
-        "Im ersten Schritt Eigenversand und tägliches Paketvolumen qualifizieren."
-    )
 
 
 def evaluate_icp_score(
@@ -385,7 +56,7 @@ def evaluate_icp_score(
     )
     fw = profile.fit_weights
 
-    disqualifications, gatekeeper_reasons = _evaluate_gatekeeper(data, profile)
+    disqualifications, gatekeeper_reasons = evaluate_gatekeeper(data, profile)
     if disqualifications:
         return ScoringResult(
             scoring_version=SCORING_VERSION,
@@ -411,7 +82,7 @@ def evaluate_icp_score(
 
     reasons: list[ScoreReason] = []
     signals = data.fulfillment_signals or {}
-    fulfillment_status, fulfillment_ev_type = _resolve_fulfillment_status(data)
+    fulfillment_status, fulfillment_ev_type = resolve_fulfillment_status(data)
     warehouse_type = (data.warehouse_type or "unknown").strip().lower()
     return_process = (data.return_process or "unknown").strip().lower()
     parcel_range = (data.parcel_volume_range or "unknown").strip()
@@ -441,13 +112,9 @@ def evaluate_icp_score(
         or (data.registration_number and data.registration_number.strip())
     )
 
-    lead_type = _determine_lead_type(fulfillment_status, warehouse_type)
+    lead_type: LeadType = determine_lead_type(fulfillment_status, warehouse_type)
 
-    # =========================================================================
-    # 1. FIT SCORE (0-100) – 6 gewichtete Geschäftsdimensionen
-    # =========================================================================
-
-    # 1a. Outsourcing-Potenzial (Standard: 30 %)
+    # 1a. Outsourcing-Potenzial
     outsourcing_ratio = 0.0
     if fulfillment_status == "self_fulfilled":
         outsourcing_ratio = 0.90 if fulfillment_ev_type == "verified" else 0.70
@@ -482,7 +149,11 @@ def evaluate_icp_score(
         reasons.append(
             ScoreReason(
                 dimension="outsourcing_potential",
-                code="external_3pl_switch_candidate" if has_switch_catalyst else "external_3pl_active",
+                code=(
+                    "external_3pl_switch_candidate"
+                    if has_switch_catalyst
+                    else "external_3pl_active"
+                ),
                 points=pts,
                 reason=(
                     "Bestehender 3PL-Partner, aber Wechselindizien vorhanden (Fulfillment Switch)."
@@ -506,9 +177,9 @@ def evaluate_icp_score(
             )
     outsourcing_score = round(min(1.0, outsourcing_ratio) * fw.outsourcing_potential, 2)
 
-    # 1b. Monatliche Bestellungen (35 % – stufenlose Nähe zum gewählten Wunsch-Korridor)
+    # 1b. Monatliche Bestellungen (stufenlose Nähe zum gewählten Wunsch-Korridor)
     volume_ratio = 0.0
-    order_bracket, order_ev_type, resolved_monthly_orders = _resolve_monthly_order_bracket(data)
+    order_bracket, order_ev_type, resolved_monthly_orders = resolve_monthly_order_bracket(data)
     selected_brackets = set(profile.target_monthly_order_brackets or [])
 
     if order_bracket != "unknown":
@@ -518,7 +189,7 @@ def evaluate_icp_score(
             if resolved_monthly_orders is not None
             else f"Bestell-Korridor {bracket_label}"
         )
-        proximity = _compute_order_bracket_proximity(
+        proximity = compute_order_bracket_proximity(
             resolved_monthly_orders=resolved_monthly_orders,
             order_bracket=order_bracket,
             selected_brackets=selected_brackets,
@@ -527,9 +198,13 @@ def evaluate_icp_score(
         volume_ratio = round(proximity * ev_factor, 4)
         pct = int(round(proximity * 100))
         if proximity >= 0.99:
-            vol_reason = f"{count_prefix} ({order_ev_type}) trifft deinen Wunsch-Korridor (100 % Passung)."
+            vol_reason = (
+                f"{count_prefix} ({order_ev_type}) trifft deinen Wunsch-Korridor (100 % Passung)."
+            )
         else:
-            vol_reason = f"{count_prefix} ({order_ev_type}) liegt bei {pct} % Nähe zum Wunsch-Korridor."
+            vol_reason = (
+                f"{count_prefix} ({order_ev_type}) liegt bei {pct} % Nähe zum Wunsch-Korridor."
+            )
         reasons.append(
             ScoreReason(
                 dimension="shipping_volume",
@@ -540,12 +215,12 @@ def evaluate_icp_score(
         )
     shipping_volume_score = round(volume_ratio * fw.shipping_volume, 2)
 
-    # 1c. SKU-Anzahl & Plattform-Fit (25 % – stufenlose Nähe zum Wunsch-SKU-Bereich)
+    # 1c. SKU-Anzahl & Plattform-Fit
     product_ratio = 0.0
     sku_ev_type = (data.sku_count_evidence_type or "unknown").strip().lower()
     if data.estimated_sku_count is not None and data.estimated_sku_count > 0:
         skus = int(data.estimated_sku_count)
-        sku_prox = _compute_range_proximity(
+        sku_prox = compute_range_proximity(
             float(skus),
             float(profile.min_sku_count),
             float(profile.max_sku_count),
@@ -626,7 +301,7 @@ def evaluate_icp_score(
         )
     product_storage_score = round(min(1.0, product_ratio) * fw.product_storage_fit, 2)
 
-    # 1d. Geografische & rechtliche Eignung (Standard: 15 %)
+    # 1d. Geografische & rechtliche Eignung
     geo_ratio = 0.0
     if data.is_german_relevant:
         geo_ratio += 0.20
@@ -645,7 +320,9 @@ def evaluate_icp_score(
                 dimension="geographic_fit",
                 code="regional_corridor_bonus",
                 points=round(0.50 * fw.geographic_fit, 2),
-                reason=f"Standort im Zielkorridor {profile.target_region_label} (PLZ {clean_postal}).",
+                reason=(
+                    f"Standort im Zielkorridor {profile.target_region_label} (PLZ {clean_postal})."
+                ),
             )
         )
     if has_legal_form:
@@ -670,7 +347,7 @@ def evaluate_icp_score(
         )
     geographic_score = round(min(1.0, geo_ratio) * fw.geographic_fit, 2)
 
-    # 1e. Wachstumspotenzial (Standard: 10 %)
+    # 1e. Wachstumspotenzial
     growth_ratio = 0.0
     if has_hiring_logistics:
         growth_ratio += 0.50
@@ -679,7 +356,9 @@ def evaluate_icp_score(
                 dimension="growth_potential",
                 code="hiring_logistics",
                 points=round(0.50 * fw.growth_potential, 2),
-                reason="Sucht aktiv Lager-/Versandpersonal (starkes Wachstums- und Engpasssignal).",
+                reason=(
+                    "Sucht aktiv Lager-/Versandpersonal (starkes Wachstums- und Engpasssignal)."
+                ),
             )
         )
     if "hiring_general" in growth_keys:
@@ -725,7 +404,7 @@ def evaluate_icp_score(
         )
     growth_score = round(min(1.0, growth_ratio) * fw.growth_potential, 2)
 
-    # 1f. Erreichbarkeit des Entscheiders (Standard: 5 %)
+    # 1f. Erreichbarkeit des Entscheiders
     reach_ratio = 0.0
     if valid_dms:
         reach_ratio += 0.50
@@ -769,9 +448,7 @@ def evaluate_icp_score(
     }
     fit_score = _quantize_score(sum(dimension_scores.values()))
 
-    # =========================================================================
-    # 2. INTENT SCORE (0-100) – Wahrscheinlichkeit für akuten Bedarf
-    # =========================================================================
+    # 2. INTENT SCORE (0-100)
     raw_intent = 0.0
     if fulfillment_status == "self_fulfilled":
         raw_intent += 35.0 if fulfillment_ev_type == "verified" else 25.0
@@ -809,9 +486,7 @@ def evaluate_icp_score(
 
     intent_score = _quantize_score(raw_intent)
 
-    # =========================================================================
-    # 3. CONFIDENCE SCORE (0-100) – Belastbarkeit der Datengrundlage
-    # =========================================================================
+    # 3. CONFIDENCE SCORE (0-100)
     raw_conf = 0.0
     raw_conf += float(min(Decimal("1.000"), max(Decimal("0.000"), data.shop_confidence))) * 15.0
     if normalized_platform is not None:
@@ -847,14 +522,12 @@ def evaluate_icp_score(
 
     confidence_score = _quantize_score(raw_conf)
 
-    # =========================================================================
-    # 4. GESAMT-VERTRIEBSPRIORITÄT (total_score) & TIER
-    # =========================================================================
+    # 4. GESAMT-VERTRIEBSPRIORITÄT & TIER
     total_score = _quantize_score(
         0.55 * float(fit_score) + 0.30 * float(intent_score) + 0.15 * float(confidence_score)
     )
-    tier, is_qualified_lead = _determine_tier(total_score, profile)
-    sales_recommendation = _build_sales_recommendation(
+    tier, is_qualified_lead = determine_tier(total_score, profile)
+    sales_recommendation = build_sales_recommendation(
         tier=tier,
         lead_type=lead_type,
         parcel_volume_range=parcel_range,

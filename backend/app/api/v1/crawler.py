@@ -1,21 +1,16 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel
 
 from app.api.deps import get_job_queue, get_website_crawler_service
 from app.core.config import settings
 from app.crawler.repository import WebEntityNotFoundError
-from app.crawler.schemas import CrawlRunRead, CrawlTriggerRequest
 from app.crawler.service import WebsiteCrawlerService
-from app.workers.queue import JobRecord, RedisJobQueue
+from app.dtos.common import JobEnqueueResponse
+from app.dtos.crawler import CrawlRunRead, CrawlTriggerRequest
+from app.workers.queue import RedisJobQueue
 
 router = APIRouter(prefix="/crawler", tags=["crawler"])
-
-
-class CrawlEnqueueResponse(BaseModel):
-    job: JobRecord
-    created: bool
 
 
 @router.post("/entities/{public_id}/crawl", response_model=CrawlRunRead)
@@ -33,7 +28,7 @@ async def crawl_web_entity_now(
 
 @router.post(
     "/entities/{public_id}/enqueue",
-    response_model=CrawlEnqueueResponse,
+    response_model=JobEnqueueResponse,
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def enqueue_web_entity_crawl(
@@ -41,7 +36,7 @@ async def enqueue_web_entity_crawl(
     request: Request,
     payload: CrawlTriggerRequest | None = None,
     queue: RedisJobQueue = Depends(get_job_queue),
-) -> CrawlEnqueueResponse:
+) -> JobEnqueueResponse:
     max_subpages = payload.max_subpages if payload is not None else 3
     record, created = await queue.enqueue(
         "crawler.crawl_entity",
@@ -50,4 +45,4 @@ async def enqueue_web_entity_crawl(
         max_attempts=settings.worker_max_job_attempts,
         correlation_id=request.headers.get("X-Request-ID"),
     )
-    return CrawlEnqueueResponse(job=record, created=created)
+    return JobEnqueueResponse(job=record, created=created)

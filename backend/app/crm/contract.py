@@ -1,17 +1,23 @@
-from datetime import datetime
-from decimal import Decimal
 import hashlib
 import json
-from typing import Any, Literal
-import uuid
+from typing import Any
 
-from pydantic import BaseModel, Field
-
-from app.db.models.intelligence_models import CrmSyncRecord, EntityProfile, LeadScore
+from app.db.models.crm_models import CrmSyncRecord
+from app.db.models.extraction_models import EntityProfile
 from app.db.models.registry_models import Domain, WebEntity
+from app.db.models.scoring_models import LeadScore
+from app.dtos.crm_contract import (
+    CONTRACT_SCHEMA_VERSION,
+    CanonicalLeadContract,
+    ContractCompanyData,
+    ContractContactsData,
+    ContractFulfillmentData,
+    ContractMetadata,
+    ContractRevenueData,
+    ContractScoresData,
+    ProcessingState,
+)
 from app.scoring.export import extract_top_reasons
-
-CONTRACT_SCHEMA_VERSION = "fli.lead.v1"
 
 MONTHLY_ORDER_BOUNDS: dict[str, tuple[int | None, int | None]] = {
     "under_500": (1, 499),
@@ -19,100 +25,6 @@ MONTHLY_ORDER_BOUNDS: dict[str, tuple[int | None, int | None]] = {
     "1500_4000": (1501, 4000),
     "4000_plus": (4001, None),
 }
-
-ProcessingState = Literal[
-    "analyzed",
-    "ready_for_export",
-    "synced",
-    "sync_failed",
-    "excluded",
-]
-
-
-class ContractCompanyData(BaseModel):
-    name: str | None = None
-    domain: str
-    website: str
-    legal_form: str | None = None
-    vat_id: str | None = None
-    postal_code: str | None = None
-    city: str | None = None
-    country_code: str | None = None
-    platform: str | None = None
-    sku_count: int | None = None
-    sku_bucket: str = "unknown"
-    sku_evidence_type: str = "unknown"
-
-
-class ContractFulfillmentData(BaseModel):
-    type: str = "unknown"
-    type_evidence_type: str = "unknown"
-    monthly_orders_estimate: int | None = None
-    monthly_orders_min: int | None = None
-    monthly_orders_max: int | None = None
-    monthly_order_range: str = "unknown"
-    order_evidence_type: str = "unknown"
-    warehouse_type: str = "unknown"
-    return_process: str = "unknown"
-    shipping_carriers: list[str] = Field(default_factory=list)
-    marketplaces: list[str] = Field(default_factory=list)
-    self_fulfillment_hint: bool = False
-
-
-class ContractScoresData(BaseModel):
-    version: str
-    icp_profile_key: str | None = None
-    tier: str
-    total: Decimal
-    fit: Decimal = Decimal("0.00")
-    intent: Decimal = Decimal("0.00")
-    confidence: Decimal = Decimal("0.00")
-    lead_type: str = "unknown"
-    is_qualified: bool = False
-    top_reasons: list[str] = Field(default_factory=list)
-    recommendation: str | None = None
-
-
-class ContractRevenueData(BaseModel):
-    estimated_monthly_eur: Decimal | None = None
-    estimated_monthly_orders: int | None = None
-    revenue_potential_score: Decimal = Decimal("0.00")
-    currency: str = "EUR"
-
-
-class ContractContactsData(BaseModel):
-    primary_email: str | None = None
-    primary_phone: str | None = None
-    decision_maker_name: str | None = None
-    decision_maker_role: str | None = None
-    decision_makers: list[dict[str, str]] = Field(default_factory=list)
-    emails: list[str] = Field(default_factory=list)
-    phones: list[str] = Field(default_factory=list)
-
-
-class ContractMetadata(BaseModel):
-    entity_public_id: uuid.UUID
-    domain_public_id: uuid.UUID
-    last_enriched_at: datetime | None = None
-    scored_at: datetime | None = None
-    source: str = "fulfillment-lead-intelligence"
-    processing_state: ProcessingState = "analyzed"
-
-
-class CanonicalLeadContract(BaseModel):
-    """
-    CRM-unabhängiger, versionierter Lead-Datenvertrag (fli.lead.v1).
-    Trennt klar zwischen Unternehmensdaten (company, fulfillment, contacts)
-    und Intelligence-Daten (scores, revenue, metadata).
-    """
-
-    schema_version: str = CONTRACT_SCHEMA_VERSION
-    company: ContractCompanyData
-    fulfillment: ContractFulfillmentData
-    scores: ContractScoresData
-    revenue: ContractRevenueData
-    contacts: ContractContactsData
-    metadata: ContractMetadata
 
 
 def _resolve_processing_state(
@@ -251,3 +163,20 @@ def compute_contract_hash(contract: CanonicalLeadContract) -> str:
         data["metadata"].pop("processing_state", None)
     raw = json.dumps(data, sort_keys=True, ensure_ascii=False).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
+
+
+__all__ = [
+    "CONTRACT_SCHEMA_VERSION",
+    "CanonicalLeadContract",
+    "ContractCompanyData",
+    "ContractContactsData",
+    "ContractFulfillmentData",
+    "ContractMetadata",
+    "ContractRevenueData",
+    "ContractScoresData",
+    "MONTHLY_ORDER_BOUNDS",
+    "ProcessingState",
+    "build_canonical_lead_contract",
+    "compute_contract_hash",
+    "resolve_contract_path",
+]

@@ -4,15 +4,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.api.deps import get_crm_sync_service
 from app.crm.base import CrmConfigurationError
-from app.crm.contract import CanonicalLeadContract
-from app.crm.field_mapping import CrmFieldMappingRead, CrmFieldMappingUpdate
-from app.crm.schemas import (
+from app.crm.service import CrmSyncService
+from app.dtos.crm_contract import CanonicalLeadContract
+from app.dtos.crm_mapping import CrmFieldMappingRead, CrmFieldMappingUpdate
+from app.dtos.crm_sync import (
     CrmSyncBatchResponse,
     CrmSyncQualifiedRequest,
     CrmSyncRecordRead,
     CrmSyncStatus,
 )
-from app.crm.service import CrmSyncService
 
 router = APIRouter(prefix="/crm", tags=["crm"])
 

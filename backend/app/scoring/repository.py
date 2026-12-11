@@ -6,7 +6,8 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.db.models.discovery_models import DiscoveryQuery
-from app.db.models.intelligence_models import EntityProfile, LeadScore
+from app.db.models.extraction_models import EntityProfile
+from app.db.models.scoring_models import LeadScore
 from app.db.models.registry_models import Domain, DomainDiscovery, DomainExclusion, WebEntity
 from app.scoring.engine import ScoringResult
 from app.scoring.revenue import RevenueEstimate

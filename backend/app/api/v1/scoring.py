@@ -2,7 +2,6 @@ from typing import Literal
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from pydantic import BaseModel
 
 from app.api.deps import (
     get_icp_profile_service,
@@ -11,24 +10,9 @@ from app.api.deps import (
     get_pricing_config_service,
 )
 from app.core.config import settings
-from app.scoring.icp_profile import (
-    IcpProfileConflictError,
-    IcpProfileCreate,
-    IcpProfileNotFoundError,
-    IcpProfileRead,
-    IcpProfileService,
-    IcpProfileUpdate,
-)
-from app.scoring.repository import (
-    MissingEntityProfileError,
-    ScoringTargetNotFoundError,
-)
-from app.scoring.revenue import (
-    PricingConfigRead,
-    PricingConfigService,
-    PricingConfigUpdate,
-)
-from app.scoring.schemas import (
+from app.dtos.common import JobEnqueueResponse
+from app.dtos.icp_profiles import IcpProfileCreate, IcpProfileRead, IcpProfileUpdate
+from app.dtos.leads import (
     LeadListResponse,
     LeadQualificationResponse,
     LeadQualificationUpdate,
@@ -37,15 +21,21 @@ from app.scoring.schemas import (
     LeadTypeLiteral,
     SalesStatusLiteral,
 )
+from app.dtos.pricing import PricingConfigRead, PricingConfigUpdate
+from app.scoring.icp_profile import (
+    IcpProfileConflictError,
+    IcpProfileNotFoundError,
+    IcpProfileService,
+)
+from app.scoring.repository import (
+    MissingEntityProfileError,
+    ScoringTargetNotFoundError,
+)
+from app.scoring.revenue import PricingConfigService
 from app.scoring.service import LeadScoringService
-from app.workers.queue import JobRecord, RedisJobQueue
+from app.workers.queue import RedisJobQueue
 
 router = APIRouter(prefix="/scoring", tags=["scoring"])
-
-
-class ScoringEnqueueResponse(BaseModel):
-    job: JobRecord
-    created: bool
 
 
 @router.get("/leads/export")
@@ -141,14 +131,14 @@ def score_entity(
 
 @router.post(
     "/entities/{public_id}/enqueue",
-    response_model=ScoringEnqueueResponse,
+    response_model=JobEnqueueResponse,
     status_code=status.HTTP_202_ACCEPTED,
 )
 async def enqueue_entity_scoring(
     public_id: uuid.UUID,
     request: Request,
     queue: RedisJobQueue = Depends(get_job_queue),
-) -> ScoringEnqueueResponse:
+) -> JobEnqueueResponse:
     record, created = await queue.enqueue(
         "scoring.score_entity",
         {"web_entity_public_id": str(public_id)},
@@ -156,7 +146,7 @@ async def enqueue_entity_scoring(
         max_attempts=settings.worker_max_job_attempts,
         correlation_id=request.headers.get("X-Request-ID"),
     )
-    return ScoringEnqueueResponse(job=record, created=created)
+    return JobEnqueueResponse(job=record, created=created)
 
 
 @router.get("/entities/{public_id}/score", response_model=LeadScoreRead)

@@ -4,7 +4,9 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models.intelligence_models import CrmSyncRecord, EntityProfile, LeadScore
+from app.db.models.crm_models import CrmSyncRecord
+from app.db.models.extraction_models import EntityProfile
+from app.db.models.scoring_models import LeadScore
 from app.db.models.registry_models import Domain, WebEntity
 
 
