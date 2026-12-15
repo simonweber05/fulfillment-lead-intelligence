@@ -15,14 +15,15 @@
   <section id="auth-screen" class="auth-screen" aria-label="Anmeldung">
     <div class="auth-card">
       <h1>Fulfillment Lead Intelligence</h1>
-      <p class="sub">Melde dich an, um Leads zu filtern und mit deinem HubSpot-Account zu verbinden.</p>
+      <p class="sub" id="auth-subtitle">Melde dich an, um Leads zu filtern und mit deinem HubSpot-Account zu verbinden.</p>
 
-      <div class="auth-tabs" role="tablist">
+      <div class="auth-tabs" id="auth-tabs-bar" role="tablist">
         <button type="button" class="auth-tab active" id="auth-tab-login" data-mode="login">Anmelden</button>
         <button type="button" class="auth-tab" id="auth-tab-register" data-mode="register">Konto erstellen</button>
       </div>
 
       <div id="auth-error" class="toast error" style="margin-bottom: 12px;"></div>
+      <div id="auth-notice" class="toast success" style="margin-bottom: 12px;"></div>
 
       <form id="auth-form-login" class="auth-form">
         <div>
@@ -30,8 +31,14 @@
           <input type="email" id="login-email" required placeholder="name@firma.de" autocomplete="email" />
         </div>
         <div>
-          <label for="login-password">Passwort</label>
-          <input type="password" id="login-password" required placeholder="••••••••" autocomplete="current-password" />
+          <div class="auth-label-row">
+            <label for="login-password">Passwort</label>
+            <button type="button" id="btn-forgot-password-link" class="auth-link-btn">Passwort vergessen?</button>
+          </div>
+          <div class="pwd-input-wrap">
+            <input type="password" id="login-password" required placeholder="••••••••" autocomplete="current-password" />
+            <button type="button" class="pwd-toggle-btn" data-toggle-pwd="login-password" aria-label="Passwort anzeigen" title="Passwort anzeigen">Anzeigen</button>
+          </div>
         </div>
         <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;">Anmelden</button>
       </form>
@@ -39,11 +46,11 @@
       <form id="auth-form-register" class="auth-form" style="display:none;">
         <div>
           <label for="reg-name">Name</label>
-          <input type="text" id="reg-name" required placeholder="z. B. Simon Weber" />
+          <input type="text" id="reg-name" required placeholder="z. B. Simon Weber" autocomplete="name" />
         </div>
         <div>
           <label for="reg-company">Unternehmen (optional)</label>
-          <input type="text" id="reg-company" placeholder="z. B. Weber-Simon Fulfillment" />
+          <input type="text" id="reg-company" placeholder="z. B. Weber-Simon Fulfillment" autocomplete="organization" />
         </div>
         <div>
           <label for="reg-email">E-Mail</label>
@@ -51,9 +58,62 @@
         </div>
         <div>
           <label for="reg-password">Passwort (mind. 8 Zeichen)</label>
-          <input type="password" id="reg-password" required minlength="8" placeholder="Mindestens 8 Zeichen" autocomplete="new-password" />
+          <div class="pwd-input-wrap">
+            <input type="password" id="reg-password" required minlength="8" placeholder="Mindestens 8 Zeichen" autocomplete="new-password" />
+            <button type="button" class="pwd-toggle-btn" data-toggle-pwd="reg-password" aria-label="Passwort anzeigen" title="Passwort anzeigen">Anzeigen</button>
+          </div>
+          <div id="reg-pwd-meter" class="pwd-meter" aria-live="polite">
+            <div class="pwd-meter-bars"><span></span><span></span><span></span><span></span></div>
+            <div class="pwd-meter-label">Mindestens 8 Zeichen, kein häufiges Standardpasswort</div>
+          </div>
         </div>
         <button type="submit" class="btn btn-primary" style="width:100%;padding:11px;">Konto erstellen &amp; starten</button>
+      </form>
+
+      <form id="auth-form-forgot" class="auth-form" style="display:none;">
+        <div>
+          <label for="forgot-email">E-Mail-Adresse</label>
+          <input type="email" id="forgot-email" required placeholder="name@firma.de" autocomplete="email" />
+        </div>
+        <button type="submit" id="btn-forgot-submit" class="btn btn-primary" style="width:100%;padding:11px;">Link zum Zurücksetzen anfordern</button>
+        <div id="auth-forgot-dev-box" class="dev-reset-box" style="display:none;">
+          <strong>Lokaler Modus (kein SMTP konfiguriert)</strong>
+          <p class="muted" style="margin:0;">Du kannst das Passwort direkt mit dem erzeugten Reset-Token zurücksetzen:</p>
+          <button type="button" id="btn-dev-open-reset" class="btn btn-primary btn-sm" style="width:100%;">Jetzt neues Passwort festlegen →</button>
+        </div>
+        <div class="auth-footer-links">
+          <button type="button" id="btn-back-to-login-from-forgot" class="auth-link-btn">← Zurück zur Anmeldung</button>
+          <button type="button" id="btn-goto-reset-code" class="auth-link-btn">Reset-Code eingeben</button>
+        </div>
+      </form>
+
+      <form id="auth-form-reset" class="auth-form" style="display:none;">
+        <div>
+          <label for="reset-token">Reset-Token / Code</label>
+          <input type="text" id="reset-token" required placeholder="Token aus E-Mail oder Link" autocomplete="off" />
+        </div>
+        <div>
+          <label for="reset-new-password">Neues Passwort (mind. 8 Zeichen)</label>
+          <div class="pwd-input-wrap">
+            <input type="password" id="reset-new-password" required minlength="8" placeholder="Mindestens 8 Zeichen" autocomplete="new-password" />
+            <button type="button" class="pwd-toggle-btn" data-toggle-pwd="reset-new-password" aria-label="Passwort anzeigen" title="Passwort anzeigen">Anzeigen</button>
+          </div>
+          <div id="reset-pwd-meter" class="pwd-meter" aria-live="polite">
+            <div class="pwd-meter-bars"><span></span><span></span><span></span><span></span></div>
+            <div class="pwd-meter-label">Mindestens 8 Zeichen, kein häufiges Standardpasswort</div>
+          </div>
+        </div>
+        <div>
+          <label for="reset-confirm-password">Neues Passwort bestätigen</label>
+          <div class="pwd-input-wrap">
+            <input type="password" id="reset-confirm-password" required minlength="8" placeholder="Neues Passwort wiederholen" autocomplete="new-password" />
+            <button type="button" class="pwd-toggle-btn" data-toggle-pwd="reset-confirm-password" aria-label="Passwort anzeigen" title="Passwort anzeigen">Anzeigen</button>
+          </div>
+        </div>
+        <button type="submit" id="btn-reset-submit" class="btn btn-primary" style="width:100%;padding:11px;">Neues Passwort speichern</button>
+        <div class="auth-footer-links">
+          <button type="button" id="btn-back-to-login-from-reset" class="auth-link-btn">← Zurück zur Anmeldung</button>
+        </div>
       </form>
     </div>
   </section>
@@ -740,40 +800,147 @@
     <!-- ================================================================ -->
     <div id="view-profile" class="view-section">
       <div class="profile-grid">
-        <section class="panel">
-          <div class="panel-header">
-            <h2 class="panel-title">Mein Profil</h2>
-          </div>
-          <form id="profile-form" class="qual-form">
-            <div>
-              <label for="prof-email">E-Mail</label>
-              <input type="email" id="prof-email" disabled />
+        <div class="profile-col-stack">
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Mein Profil</h2>
+                <div id="profile-account-meta" class="muted"></div>
+              </div>
             </div>
-            <div>
-              <label for="prof-name">Name</label>
-              <input type="text" id="prof-name" required />
-            </div>
-            <div>
-              <label for="prof-company">Unternehmen</label>
-              <input type="text" id="prof-company" placeholder="z. B. Weber-Simon Fulfillment" />
-            </div>
-            <div style="display:flex;justify-content:flex-end;">
-              <button type="submit" class="btn btn-primary">Profil speichern</button>
-            </div>
-          </form>
-        </section>
+            <form id="profile-form" class="qual-form">
+              <div>
+                <label for="prof-email">Aktuelle E-Mail</label>
+                <input type="email" id="prof-email" disabled />
+              </div>
+              <div>
+                <label for="prof-name">Name</label>
+                <input type="text" id="prof-name" required autocomplete="name" />
+              </div>
+              <div>
+                <label for="prof-company">Unternehmen</label>
+                <input type="text" id="prof-company" placeholder="z. B. Weber-Simon Fulfillment" autocomplete="organization" />
+              </div>
+              <div style="display:flex;justify-content:flex-end;">
+                <button type="submit" class="btn btn-primary">Profil speichern</button>
+              </div>
+            </form>
+          </section>
 
-        <section class="panel">
-          <div class="panel-header">
-            <div>
-              <h2 class="panel-title">Verbundene Apps &amp; Integrationen</h2>
-              <span class="muted">Aktive CRM-Integrationen erscheinen automatisch im CRM-Export auf der Leads-Seite.</span>
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">E-Mail-Adresse ändern</h2>
+                <span class="muted">Erfordert zur Sicherheit die Bestätigung mit deinem aktuellen Passwort.</span>
+              </div>
             </div>
-          </div>
-          <div id="integrations-list" class="integration-grid">
-            <p class="muted">Lade Integrationen…</p>
-          </div>
-        </section>
+            <form id="email-change-form" class="qual-form">
+              <div>
+                <label for="email-new">Neue E-Mail-Adresse</label>
+                <input type="email" id="email-new" required placeholder="neue-adresse@firma.de" autocomplete="email" />
+              </div>
+              <div>
+                <label for="email-current-pwd">Aktuelles Passwort</label>
+                <div class="pwd-input-wrap">
+                  <input type="password" id="email-current-pwd" required placeholder="••••••••" autocomplete="current-password" />
+                  <button type="button" class="pwd-toggle-btn" data-toggle-pwd="email-current-pwd" aria-label="Passwort anzeigen" title="Passwort anzeigen">Anzeigen</button>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:flex-end;">
+                <button type="submit" id="btn-change-email" class="btn btn-primary">E-Mail ändern</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Passwort ändern</h2>
+                <span class="muted">Rotiert dein Sitzungstoken und meldet andere aktive Geräte automatisch ab.</span>
+              </div>
+            </div>
+            <form id="password-change-form" class="qual-form">
+              <div>
+                <label for="pwd-current">Aktuelles Passwort</label>
+                <div class="pwd-input-wrap">
+                  <input type="password" id="pwd-current" required placeholder="••••••••" autocomplete="current-password" />
+                  <button type="button" class="pwd-toggle-btn" data-toggle-pwd="pwd-current" aria-label="Passwort anzeigen" title="Passwort anzeigen">Anzeigen</button>
+                </div>
+              </div>
+              <div>
+                <label for="pwd-new">Neues Passwort (mind. 8 Zeichen)</label>
+                <div class="pwd-input-wrap">
+                  <input type="password" id="pwd-new" required minlength="8" placeholder="Mindestens 8 Zeichen" autocomplete="new-password" />
+                  <button type="button" class="pwd-toggle-btn" data-toggle-pwd="pwd-new" aria-label="Passwort anzeigen" title="Passwort anzeigen">Anzeigen</button>
+                </div>
+                <div id="change-pwd-meter" class="pwd-meter" aria-live="polite">
+                  <div class="pwd-meter-bars"><span></span><span></span><span></span><span></span></div>
+                  <div class="pwd-meter-label">Mindestens 8 Zeichen, kein häufiges Standardpasswort</div>
+                </div>
+              </div>
+              <div>
+                <label for="pwd-confirm">Neues Passwort bestätigen</label>
+                <div class="pwd-input-wrap">
+                  <input type="password" id="pwd-confirm" required minlength="8" placeholder="Neues Passwort wiederholen" autocomplete="new-password" />
+                  <button type="button" class="pwd-toggle-btn" data-toggle-pwd="pwd-confirm" aria-label="Passwort anzeigen" title="Passwort anzeigen">Anzeigen</button>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:flex-end;">
+                <button type="submit" id="btn-change-password" class="btn btn-primary">Passwort ändern</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="panel danger-zone-panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title" style="color:var(--danger-text);">Konto löschen</h2>
+                <span class="muted">Entfernt dein Benutzerkonto inklusive aller Sitzungen und gespeicherten App-Zugangsdaten unwiderruflich.</span>
+              </div>
+            </div>
+            <form id="delete-account-form" class="qual-form">
+              <div>
+                <label for="delete-account-pwd">Aktuelles Passwort zur Bestätigung</label>
+                <div class="pwd-input-wrap">
+                  <input type="password" id="delete-account-pwd" required placeholder="••••••••" autocomplete="current-password" />
+                  <button type="button" class="pwd-toggle-btn" data-toggle-pwd="delete-account-pwd" aria-label="Passwort anzeigen" title="Passwort anzeigen">Anzeigen</button>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:flex-end;">
+                <button type="submit" id="btn-delete-account" class="btn btn-danger">Konto dauerhaft löschen</button>
+              </div>
+            </form>
+          </section>
+        </div>
+
+        <div class="profile-col-stack">
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Aktive Sitzungen &amp; Geräte</h2>
+                <span class="muted">Übersicht aller aktuell angemeldeten Browser und Geräte.</span>
+              </div>
+              <button type="button" id="btn-revoke-other-sessions" class="btn btn-secondary btn-sm">
+                Alle anderen Geräte abmelden
+              </button>
+            </div>
+            <div id="sessions-list" class="session-list">
+              <p class="muted">Lade aktive Sitzungen…</p>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title">Verbundene Apps &amp; Integrationen</h2>
+                <span class="muted">Aktive CRM-Integrationen erscheinen automatisch im CRM-Export auf der Leads-Seite.</span>
+              </div>
+            </div>
+            <div id="integrations-list" class="integration-grid">
+              <p class="muted">Lade Integrationen…</p>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
   </main>

@@ -9,15 +9,19 @@ from app.db.models.auth_models import AppIntegration, User
 from app.dtos.integrations import IntegrationRead, IntegrationUpdate
 
 
-def get_active_hubspot_token_from_db(db: Session) -> str | None:
+def get_active_hubspot_token_from_db(
+    db: Session,
+    *,
+    user_id: int | None = None,
+) -> str | None:
+    stmt = select(AppIntegration).where(
+        AppIntegration.provider == "hubspot",
+        AppIntegration.is_connected.is_(True),
+    )
+    if user_id is not None:
+        stmt = stmt.where(AppIntegration.user_id == user_id)
     row = db.execute(
-        select(AppIntegration)
-        .where(
-            AppIntegration.provider == "hubspot",
-            AppIntegration.is_connected.is_(True),
-        )
-        .order_by(AppIntegration.updated_at.desc())
-        .limit(1)
+        stmt.order_by(AppIntegration.updated_at.desc()).limit(1)
     ).scalar_one_or_none()
     if row is None:
         return None
@@ -25,15 +29,19 @@ def get_active_hubspot_token_from_db(db: Session) -> str | None:
     return str(token).strip() if token else None
 
 
-def get_active_dataforseo_credentials_from_db(db: Session) -> tuple[str | None, str | None]:
+def get_active_dataforseo_credentials_from_db(
+    db: Session,
+    *,
+    user_id: int | None = None,
+) -> tuple[str | None, str | None]:
+    stmt = select(AppIntegration).where(
+        AppIntegration.provider == "dataforseo",
+        AppIntegration.is_connected.is_(True),
+    )
+    if user_id is not None:
+        stmt = stmt.where(AppIntegration.user_id == user_id)
     row = db.execute(
-        select(AppIntegration)
-        .where(
-            AppIntegration.provider == "dataforseo",
-            AppIntegration.is_connected.is_(True),
-        )
-        .order_by(AppIntegration.updated_at.desc())
-        .limit(1)
+        stmt.order_by(AppIntegration.updated_at.desc()).limit(1)
     ).scalar_one_or_none()
     if row is None:
         return None, None

@@ -1,4 +1,9 @@
-from app.db.models.auth_models import AppIntegration, User, UserSession
+from app.db.models.auth_models import (
+    AppIntegration,
+    PasswordResetToken,
+    User,
+    UserSession,
+)
 from app.db.models.crawler_models import CrawlRun, FetchedPage
 from app.db.models.crm_models import CrmFieldMapping, CrmSyncRecord
 from app.db.models.discovery_models import DiscoveryQuery, DiscoveryRun
@@ -30,6 +35,7 @@ __all__ = [
     "FetchedPage",
     "IcpProfile",
     "LeadScore",
+    "PasswordResetToken",
     "PricingConfig",
     "User",
     "UserSession",

@@ -1,4 +1,9 @@
-from app.auth.auth_service import AuthConflictError, AuthError, AuthService
+from app.auth.auth_service import (
+    AuthConflictError,
+    AuthError,
+    AuthRateLimitError,
+    AuthService,
+)
 from app.auth.catalog import CATALOG_BY_PROVIDER, INTEGRATION_CATALOG
 from app.auth.integration_service import (
     IntegrationService,
@@ -6,13 +11,31 @@ from app.auth.integration_service import (
     get_active_hubspot_token_from_db,
 )
 from app.auth.security import (
+    ACCOUNT_LOCKOUT_MINUTES,
+    MAX_FAILED_LOGIN_ATTEMPTS,
+    PASSWORD_RESET_TTL_MINUTES,
     PBKDF2_ITERATIONS,
     SESSION_COOKIE_NAME,
     SESSION_TTL_DAYS,
     hash_password,
+    validate_password_strength,
     verify_password,
 )
-from app.dtos.auth import LoginRequest, ProfileUpdateRequest, RegisterRequest, UserRead
+from app.dtos.auth import (
+    ChangeEmailRequest,
+    ChangePasswordRequest,
+    DeleteAccountRequest,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
+    LoginRequest,
+    PasswordActionResponse,
+    ProfileUpdateRequest,
+    RegisterRequest,
+    ResetPasswordRequest,
+    RevokeSessionsResponse,
+    UserRead,
+    UserSessionRead,
+)
 from app.dtos.integrations import (
     IntegrationCatalogItem,
     IntegrationRead,
@@ -20,24 +43,38 @@ from app.dtos.integrations import (
 )
 
 __all__ = [
+    "ACCOUNT_LOCKOUT_MINUTES",
     "AuthConflictError",
     "AuthError",
+    "AuthRateLimitError",
     "AuthService",
     "CATALOG_BY_PROVIDER",
+    "ChangeEmailRequest",
+    "ChangePasswordRequest",
+    "DeleteAccountRequest",
+    "ForgotPasswordRequest",
+    "ForgotPasswordResponse",
     "INTEGRATION_CATALOG",
     "IntegrationCatalogItem",
     "IntegrationRead",
     "IntegrationService",
     "IntegrationUpdate",
     "LoginRequest",
+    "MAX_FAILED_LOGIN_ATTEMPTS",
+    "PASSWORD_RESET_TTL_MINUTES",
     "PBKDF2_ITERATIONS",
+    "PasswordActionResponse",
     "ProfileUpdateRequest",
     "RegisterRequest",
+    "ResetPasswordRequest",
+    "RevokeSessionsResponse",
     "SESSION_COOKIE_NAME",
     "SESSION_TTL_DAYS",
     "UserRead",
+    "UserSessionRead",
     "get_active_dataforseo_credentials_from_db",
     "get_active_hubspot_token_from_db",
     "hash_password",
+    "validate_password_strength",
     "verify_password",
 ]

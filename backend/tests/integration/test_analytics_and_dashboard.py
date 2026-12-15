@@ -246,3 +246,15 @@ def test_dashboard_serves_html_ui() -> None:
         assert 'aria-label="Schließen (Esc)"' in resp.text
         assert "btn-theme-toggle" in resp.text
         assert 'data-theme="dark"' in resp.text
+        assert "btn-forgot-password-link" in resp.text
+        assert "auth-form-forgot" in resp.text
+        assert "auth-form-reset" in resp.text
+        assert "password-change-form" in resp.text
+        assert "/api/v1/auth/forgot-password" in resp.text
+        assert "/api/v1/auth/reset-password" in resp.text
+        assert "/api/v1/auth/change-password" in resp.text
+        assert "/api/v1/auth/change-email" in resp.text
+        assert "/api/v1/auth/delete-account" in resp.text
+        assert "/api/v1/auth/sessions" in resp.text
+        assert "pwd-meter" in resp.text
+        assert "pwd-toggle-btn" in resp.text

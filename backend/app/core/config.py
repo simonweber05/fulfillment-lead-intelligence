@@ -34,5 +34,15 @@ class Settings(BaseSettings):
     hubspot_access_token: str | None = None
     hubspot_timeout_seconds: float = 15.0
 
+    public_base_url: str = "http://127.0.0.1:8000"
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str = "noreply@fulfillment-leads.local"
+    smtp_use_tls: bool = True
+    smtp_use_ssl: bool = False
+    smtp_timeout_seconds: float = 10.0
+
 
 settings = Settings()

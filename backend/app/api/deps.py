@@ -41,12 +41,17 @@ def get_integration_service(db: Session = Depends(get_db)) -> IntegrationService
     return IntegrationService(db)
 
 
-def get_current_user(
+def get_optional_current_user(
     request: Request,
     service: AuthService = Depends(get_auth_service),
-) -> User:
+) -> User | None:
     raw_token = request.cookies.get(SESSION_COOKIE_NAME)
-    user = service.get_user_by_session_token(raw_token)
+    return service.get_user_by_session_token(raw_token)
+
+
+def get_current_user(
+    user: User | None = Depends(get_optional_current_user),
+) -> User:
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -73,11 +78,15 @@ def get_discovery_repository(
 
 def build_discovery_provider_registry(
     db: Session | None = None,
+    *,
+    user_id: int | None = None,
 ) -> DiscoveryProviderRegistry:
     db_login: str | None = None
     db_password: str | None = None
     if db is not None:
-        db_login, db_password = get_active_dataforseo_credentials_from_db(db)
+        db_login, db_password = get_active_dataforseo_credentials_from_db(
+            db, user_id=user_id
+        )
 
     registry = DiscoveryProviderRegistry()
     registry.register(
@@ -94,8 +103,12 @@ def build_discovery_provider_registry(
 
 def get_discovery_provider_registry(
     db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
 ) -> DiscoveryProviderRegistry:
-    return build_discovery_provider_registry(db=db)
+    return build_discovery_provider_registry(
+        db=db,
+        user_id=current_user.id if current_user is not None else None,
+    )
 
 
 def get_discovery_service(
@@ -149,9 +162,13 @@ def get_lead_pipeline_service(
 
 def get_crm_connector_registry(
     db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
 ) -> CrmConnectorRegistry:
     registry = CrmConnectorRegistry()
-    db_token = get_active_hubspot_token_from_db(db)
+    db_token = get_active_hubspot_token_from_db(
+        db,
+        user_id=current_user.id if current_user is not None else None,
+    )
     registry.register(
         HubSpotCrmAdapter(
             access_token=db_token or settings.hubspot_access_token,
