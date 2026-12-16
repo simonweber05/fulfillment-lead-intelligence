@@ -11,6 +11,9 @@ JobType = Literal[
     "extraction.extract_entity",
     "scoring.score_entity",
     "pipeline.enrich_entity",
+    "saas.refresh_shop_crawler",
+    "saas.enrich_shop_traffic",
+    "saas.deliver_webhook",
 ]
 
 JobStatus = Literal[

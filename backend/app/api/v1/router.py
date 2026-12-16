@@ -10,6 +10,7 @@ from app.api.v1.exclusions import router as exclusions_router
 from app.api.v1.extraction import router as extraction_router
 from app.api.v1.jobs import router as jobs_router
 from app.api.v1.pipeline import router as pipeline_router
+from app.api.v1.saas import router as saas_router
 from app.api.v1.scoring import router as scoring_router
 
 api_v1_router = APIRouter(prefix="/api/v1")
@@ -24,3 +25,4 @@ api_v1_router.include_router(pipeline_router)
 api_v1_router.include_router(analytics_router)
 api_v1_router.include_router(auth_router)
 api_v1_router.include_router(crm_router)
+api_v1_router.include_router(saas_router)

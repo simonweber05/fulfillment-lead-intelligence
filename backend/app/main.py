@@ -12,18 +12,20 @@ from app.api.v1.router import api_v1_router
 from app.auth.security import SESSION_COOKIE_NAME
 from app.core.config import settings
 from app.core.logging import configure_logging, request_id_ctx
+from app.saas.auth_service import SAAS_SESSION_COOKIE_NAME
 from app.web.router import STATIC_DIR, router as web_router
 
 configure_logging(settings.log_level)
 logger = logging.getLogger("fli.api")
 
 _CSRF_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_AUTH_COOKIES = frozenset({SESSION_COOKIE_NAME, SAAS_SESSION_COOKIE_NAME})
 
 
 def _is_cross_origin_cookie_request(request: Request) -> bool:
     if request.method not in _CSRF_METHODS:
         return False
-    if SESSION_COOKIE_NAME not in request.cookies:
+    if not any(cookie_name in request.cookies for cookie_name in _AUTH_COOKIES):
         return False
     origin = (request.headers.get("origin") or "").strip()
     if not origin:
@@ -64,7 +66,9 @@ def create_app() -> FastAPI:
             response.headers.setdefault(
                 "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
             )
-            if request.url.path.startswith(("/api/v1/auth", "/api/v1/integrations")):
+            if request.url.path.startswith(
+                ("/api/v1/auth", "/api/v1/integrations", "/api/v1/saas")
+            ):
                 response.headers["Cache-Control"] = "no-store"
 
             logger.info("%s %s -> %s", request.method, request.url.path, response.status_code)

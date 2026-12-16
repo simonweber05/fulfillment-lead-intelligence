@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import logging
-from typing import Literal
 import uuid
 
 from redis.asyncio import Redis
@@ -22,6 +21,7 @@ from app.db.rls import bind_session_rls_context, clear_session_rls_context
 from app.discovery.base import DiscoveryProvider, DiscoveryProviderError, DiscoveryRequest
 from app.discovery.providers.dataforseo import DataForSEOAdapter
 from app.discovery.query_engine import compute_query_hash, normalize_query_text
+from app.dtos.saas import CacheStatusLiteral
 from app.saas.crawler_enrichment import GlobalShopCrawlerEnricher
 from app.saas.domain_utils import (
     DEFAULT_CACHE_TTL_DAYS,
@@ -33,15 +33,6 @@ from app.workers.queue import RedisJobQueue
 logger = logging.getLogger("fli.saas.cache")
 
 LIVE_SEARCH_WINDOW_HOURS = 24
-
-CacheStatusLiteral = Literal[
-    "hit",
-    "stale_revalidating",
-    "refreshed",
-    "cold_miss_fetched",
-    "cold_miss_queued",
-    "cache_only",
-]
 
 
 class LiveDiscoveryQuotaExceededError(PermissionError):
