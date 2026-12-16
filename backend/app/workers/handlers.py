@@ -9,12 +9,15 @@ from app.auth.service import get_active_dataforseo_credentials_from_db
 from app.core.config import settings
 from app.crawler.safe_client import SafeHttpClient
 from app.crawler.service import WebsiteCrawlerService
+from app.discovery.base import DiscoveryProviderError
 from app.discovery.providers import DataForSEOAdapter
 from app.discovery.registry import DiscoveryProviderRegistry
 from app.discovery.repository import DiscoveryRepository
 from app.discovery.scheduler import DiscoveryService
 from app.extraction.service import EntityExtractionService
 from app.pipeline.service import LeadPipelineService
+from app.saas.crawler_enrichment import GlobalShopCrawlerEnricher
+from app.saas.credit_service import CreditLedgerService
 from app.scoring.service import LeadScoringService
 from app.workers.queue import JobMessage, RedisJobQueue
 
@@ -205,6 +208,47 @@ async def execute_job(job: JobMessage, ctx: JobExecutionContext) -> dict[str, An
             "total_score": str(result.total_score) if result.total_score is not None else None,
             "tier": result.tier,
             "is_qualified_lead": result.is_qualified_lead,
+        }
+
+    if job.job_type == "saas.refresh_shop_crawler":
+        raw_shop_id = job.payload.get("shop_id")
+        if not raw_shop_id:
+            raise ValueError("Job-Payload fehlt 'shop_id'.")
+        shop_id = uuid.UUID(str(raw_shop_id))
+        max_subpages = int(job.payload.get("max_subpages", 3))
+
+        with ctx.session_factory() as db:
+            enricher = GlobalShopCrawlerEnricher(db=db, http_client=ctx.http_client)
+            summary = await enricher.enrich_shop(shop_id, max_subpages=max_subpages)
+
+        return {
+            "shop_id": str(summary.shop_id),
+            "domain": summary.domain,
+            "crawl_status": summary.crawl_status,
+            "pages_fetched": summary.pages_fetched,
+            "is_ecommerce_shop": summary.is_ecommerce_shop,
+            "shop_system": summary.shop_system,
+            "contacts_upserted": summary.contacts_upserted,
+        }
+
+    if job.job_type == "saas.enrich_shop_traffic":
+        raw_ids = job.payload.get("shop_ids") or []
+        if not isinstance(raw_ids, list) or not raw_ids:
+            raise ValueError("Job-Payload fehlt 'shop_ids'.")
+        shop_ids = [uuid.UUID(str(sid)) for sid in raw_ids]
+
+        try:
+            with ctx.session_factory() as db:
+                credit_svc = CreditLedgerService(db=db)
+                updated = await credit_svc.enrich_shops_traffic(shop_ids)
+        except DiscoveryProviderError as exc:
+            if exc.retryable:
+                raise RetryableJobError(str(exc)) from exc
+            raise
+
+        return {
+            "requested_shops": len(shop_ids),
+            "updated_shops": updated,
         }
 
     raise ValueError(f"Unbekannter Job-Typ: {job.job_type}")
