@@ -16,6 +16,7 @@ from app.discovery.repository import DiscoveryRepository
 from app.discovery.scheduler import DiscoveryService
 from app.extraction.service import EntityExtractionService
 from app.pipeline.service import LeadPipelineService
+from app.saas.agency_service import AgencyManagementService
 from app.saas.crawler_enrichment import GlobalShopCrawlerEnricher
 from app.saas.credit_service import CreditLedgerService
 from app.scoring.service import LeadScoringService
@@ -250,5 +251,27 @@ async def execute_job(job: JobMessage, ctx: JobExecutionContext) -> dict[str, An
             "requested_shops": len(shop_ids),
             "updated_shops": updated,
         }
+
+    if job.job_type == "saas.deliver_webhook":
+        raw_tid = job.payload.get("tenant_id")
+        raw_wid = job.payload.get("webhook_id")
+        event_type = str(job.payload.get("event_type") or "")
+        event_data = job.payload.get("data")
+        if not raw_tid or not raw_wid or not event_type:
+            raise ValueError("Webhook-Job-Payload unvollständig.")
+
+        try:
+            with ctx.session_factory() as db:
+                agency_svc = AgencyManagementService(db=db)
+                delivered = await agency_svc.deliver_webhook(
+                    tenant_id=uuid.UUID(str(raw_tid)),
+                    webhook_id=uuid.UUID(str(raw_wid)),
+                    event_type=event_type,
+                    event_data=event_data if isinstance(event_data, dict) else {},
+                )
+        except RuntimeError as exc:
+            raise RetryableJobError(str(exc)) from exc
+
+        return {"delivered": delivered, "event_type": event_type}
 
     raise ValueError(f"Unbekannter Job-Typ: {job.job_type}")

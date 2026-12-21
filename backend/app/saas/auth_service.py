@@ -21,15 +21,18 @@ from app.auth.security import (
 from app.db.models.saas_models import (
     FREE_PLAN_DAILY_LIVE_SEARCH_LIMIT,
     Tenant,
+    TenantApiKey,
     TenantUser,
     TenantUserSession,
 )
 from app.db.rls import (
     bind_session_rls_context,
     clear_session_rls_context,
+    resolve_auth_target_by_api_key_hash,
     resolve_auth_target_by_email,
     resolve_auth_target_by_session_hash,
 )
+from app.saas.agency_service import API_KEY_PREFIX
 from app.scoring.icp_profile import build_default_weber_simon_config
 
 SAAS_SESSION_COOKIE_NAME = "fli_saas_session"
@@ -284,7 +287,11 @@ class SaasAuthService:
     def authenticate_token(self, raw_token: str | None) -> TenantAuthContext | None:
         if not raw_token or not raw_token.strip():
             return None
-        token_hash = hash_session_token(raw_token.strip())
+        cleaned = raw_token.strip()
+        if cleaned.startswith(API_KEY_PREFIX):
+            return self._authenticate_api_key(cleaned)
+
+        token_hash = hash_session_token(cleaned)
         now = datetime.now(timezone.utc)
 
         bind_session_rls_context(self._db, None, enforce_role=True)
@@ -319,6 +326,58 @@ class SaasAuthService:
                 self._db.refresh(tenant)
                 self._db.refresh(user)
             return self._to_context(tenant, user, sess.id)
+        finally:
+            clear_session_rls_context(self._db)
+
+    def _authenticate_api_key(self, raw_api_key: str) -> TenantAuthContext | None:
+        key_hash = hash_session_token(raw_api_key)
+        now = datetime.now(timezone.utc)
+
+        bind_session_rls_context(self._db, None, enforce_role=True)
+        try:
+            resolved = resolve_auth_target_by_api_key_hash(self._db, key_hash)
+            if resolved is None or resolved.revoked_at is not None:
+                return None
+
+            bind_session_rls_context(self._db, resolved.tenant_id, enforce_role=True)
+            tenant = self._db.get(Tenant, resolved.tenant_id)
+            key_row = self._db.get(TenantApiKey, resolved.api_key_id)
+            if (
+                tenant is None
+                or tenant.plan_tier != "agency"
+                or key_row is None
+                or key_row.revoked_at is not None
+            ):
+                return None
+
+            user: TenantUser | None = None
+            if resolved.created_by_user_id is not None:
+                candidate = self._db.get(TenantUser, resolved.created_by_user_id)
+                if candidate is not None and candidate.is_active:
+                    user = candidate
+            if user is None:
+                user = self._db.execute(
+                    select(TenantUser)
+                    .where(
+                        TenantUser.tenant_id == tenant.id,
+                        TenantUser.is_active.is_(True),
+                    )
+                    .order_by(TenantUser.created_at.asc())
+                    .limit(1)
+                ).scalar_one_or_none()
+            if user is None:
+                return None
+
+            if (
+                key_row.last_used_at is None
+                or (now - key_row.last_used_at).total_seconds() >= 300
+            ):
+                key_row.last_used_at = now
+                self._db.commit()
+                self._db.refresh(tenant)
+                self._db.refresh(user)
+
+            return self._to_context(tenant, user, key_row.id)
         finally:
             clear_session_rls_context(self._db)
 

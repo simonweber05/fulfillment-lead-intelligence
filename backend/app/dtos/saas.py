@@ -222,3 +222,118 @@ class GdprOptOutRequest(BaseModel):
 class GdprOptOutResponse(BaseModel):
     opted_out_contacts: int
     message: str
+
+
+# --- Phase 4: HubSpot CRM (Agency), Stripe Billing, Team-Seats, API-Keys & Webhooks ---
+
+
+class HubSpotTokenConnectRequest(BaseModel):
+    access_token: str = Field(min_length=8, max_length=512)
+
+
+class HubSpotStatusRead(BaseModel):
+    is_connected: bool
+    masked_token: str | None = None
+
+
+class HubSpotShopSyncResponse(BaseModel):
+    shop_id: uuid.UUID
+    domain: str
+    hubspot_company_id: str | None = None
+    sync_status: str
+    action: str
+    error: str | None = None
+
+
+class StripeCheckoutCreateRequest(BaseModel):
+    checkout_kind: Literal["subscription", "topup"]
+    target_plan: Literal["pro", "agency"] | None = None
+    credits_amount: int | None = Field(default=None, ge=1, le=100000)
+    success_url: str = Field(
+        default="http://127.0.0.1:8000/dashboard?billing=success",
+        min_length=8,
+        max_length=500,
+    )
+    cancel_url: str = Field(
+        default="http://127.0.0.1:8000/dashboard?billing=cancel",
+        min_length=8,
+        max_length=500,
+    )
+
+
+class StripeCheckoutCreateResponse(BaseModel):
+    session_id: str
+    checkout_url: str
+
+
+class StripePortalCreateRequest(BaseModel):
+    return_url: str = Field(
+        default="http://127.0.0.1:8000/dashboard",
+        min_length=8,
+        max_length=500,
+    )
+
+
+class StripePortalCreateResponse(BaseModel):
+    portal_url: str
+
+
+class StripeWebhookAckResponse(BaseModel):
+    event_id: str
+    event_type: str
+    handled: bool
+    credits_granted: int = 0
+    updated_plan_tier: str | None = None
+
+
+class TeamMemberCreateRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+    full_name: str = Field(min_length=2, max_length=160)
+    password: str = Field(min_length=8, max_length=128)
+    role: TenantUserRoleLiteral = "member"
+
+
+class TeamMemberRead(BaseModel):
+    id: uuid.UUID
+    email: str
+    full_name: str | None = None
+    role: TenantUserRoleLiteral
+    is_active: bool
+    created_at: datetime
+
+
+class ApiKeyCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class ApiKeyRead(BaseModel):
+    id: uuid.UUID
+    name: str
+    key_prefix: str
+    last_used_at: datetime | None = None
+    created_at: datetime
+
+
+class ApiKeyCreatedResponse(BaseModel):
+    api_key: ApiKeyRead
+    plaintext_key: str
+
+
+class WebhookEndpointCreateRequest(BaseModel):
+    target_url: str = Field(min_length=8, max_length=500)
+    events: list[str] = Field(min_length=1, max_length=10)
+
+
+class WebhookEndpointRead(BaseModel):
+    id: uuid.UUID
+    target_url: str
+    events: list[str]
+    is_active: bool
+    last_triggered_at: datetime | None = None
+    last_error: str | None = None
+    created_at: datetime
+
+
+class WebhookEndpointCreatedResponse(BaseModel):
+    webhook: WebhookEndpointRead
+    signing_secret: str

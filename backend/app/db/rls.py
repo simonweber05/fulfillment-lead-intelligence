@@ -41,6 +41,14 @@ class ResolvedResetTokenTarget:
     used_at: datetime | None
 
 
+@dataclass(frozen=True)
+class ResolvedApiKeyTarget:
+    api_key_id: uuid.UUID
+    tenant_id: uuid.UUID
+    created_by_user_id: uuid.UUID | None
+    revoked_at: datetime | None
+
+
 def _apply_rls_to_connection(
     conn: Connection,
     *,
@@ -171,3 +179,40 @@ def resolve_auth_target_by_reset_hash(
         expires_at=row.expires_at,
         used_at=row.used_at,
     )
+
+
+def resolve_auth_target_by_api_key_hash(
+    db: Session,
+    key_hash: str,
+) -> ResolvedApiKeyTarget | None:
+    row = db.execute(
+        text(
+            "SELECT api_key_id, tenant_id, created_by_user_id, revoked_at "
+            "FROM public.auth_resolve_tenant_by_api_key_hash(:key_hash)"
+        ),
+        {"key_hash": key_hash},
+    ).first()
+    if row is None:
+        return None
+    return ResolvedApiKeyTarget(
+        api_key_id=row.api_key_id,
+        tenant_id=row.tenant_id,
+        created_by_user_id=row.created_by_user_id,
+        revoked_at=row.revoked_at,
+    )
+
+
+def resolve_tenant_id_by_stripe_customer(
+    db: Session,
+    stripe_customer_id: str,
+) -> uuid.UUID | None:
+    row = db.execute(
+        text(
+            "SELECT tenant_id "
+            "FROM public.billing_resolve_tenant_by_stripe_customer(:cust_id)"
+        ),
+        {"cust_id": stripe_customer_id.strip()},
+    ).first()
+    if row is None:
+        return None
+    return row.tenant_id

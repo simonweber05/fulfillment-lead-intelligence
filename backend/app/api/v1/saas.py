@@ -11,16 +11,23 @@ from app.auth.auth_service import AuthConflictError, AuthError, AuthRateLimitErr
 from app.auth.security import SESSION_TTL_DAYS
 from app.core.config import settings
 from app.crawler.safe_client import SafeHttpClient
+from app.crm.base import CrmConfigurationError
 from app.db.session import get_db
 from app.discovery.base import DiscoveryProviderError
 from app.dtos.icp_profiles import IcpProfileConfig
 from app.dtos.saas import (
     AdminGrantCreditsRequest,
     AdminUpdatePlanRequest,
+    ApiKeyCreatedResponse,
+    ApiKeyCreateRequest,
+    ApiKeyRead,
     CreditLedgerEntryRead,
     CreditLedgerOverviewResponse,
     GdprOptOutRequest,
     GdprOptOutResponse,
+    HubSpotShopSyncResponse,
+    HubSpotStatusRead,
+    HubSpotTokenConnectRequest,
     SaasDomainLookupRequest,
     SaasDomainLookupResponse,
     SaasLoginRequest,
@@ -31,17 +38,34 @@ from app.dtos.saas import (
     SaasShopOverlayUpdateRequest,
     SaasShopRead,
     SaasShopUnlockResponse,
+    StripeCheckoutCreateRequest,
+    StripeCheckoutCreateResponse,
+    StripePortalCreateRequest,
+    StripePortalCreateResponse,
+    StripeWebhookAckResponse,
+    TeamMemberCreateRequest,
+    TeamMemberRead,
     TenantIcpUpdateResponse,
     TenantListAddItemRequest,
     TenantListCreateRequest,
     TenantListDetailRead,
     TenantListRead,
     TenantMeRead,
+    WebhookEndpointCreatedResponse,
+    WebhookEndpointCreateRequest,
+    WebhookEndpointRead,
 )
+from app.saas.agency_service import AgencyManagementService
 from app.saas.auth_service import (
     SAAS_SESSION_COOKIE_NAME,
     SaasAuthService,
     TenantAuthContext,
+)
+from app.saas.billing_service import (
+    StripeBillingService,
+    StripeConfigurationError,
+    StripeSignatureError,
+    StripeUpstreamError,
 )
 from app.saas.cache_service import (
     LiveDiscoveryQuotaExceededError,
@@ -53,6 +77,7 @@ from app.saas.credit_service import (
     ShopUnlockBlockedError,
 )
 from app.saas.gdpr_service import GdprOptOutService
+from app.saas.hubspot_service import TenantHubSpotService
 from app.saas.rate_limit import saas_rate_limiter
 from app.saas.scoring_service import PlanFeatureForbiddenError, TenantScoringService
 from app.saas.shop_service import TenantListConflictError, TenantShopService
@@ -161,6 +186,18 @@ def get_saas_scoring_service(db: Session = Depends(get_db)) -> TenantScoringServ
 
 def get_gdpr_opt_out_service(db: Session = Depends(get_db)) -> GdprOptOutService:
     return GdprOptOutService(db)
+
+
+def get_saas_hubspot_service(db: Session = Depends(get_db)) -> TenantHubSpotService:
+    return TenantHubSpotService(db)
+
+
+def get_saas_billing_service(db: Session = Depends(get_db)) -> StripeBillingService:
+    return StripeBillingService(db)
+
+
+def get_saas_agency_service(db: Session = Depends(get_db)) -> AgencyManagementService:
+    return AgencyManagementService(db)
 
 
 def get_current_tenant_context(
@@ -498,6 +535,8 @@ async def unlock_saas_shop(
     ctx: TenantAuthContext = Depends(require_plan("pro", "agency")),
     credit_service: CreditLedgerService = Depends(get_saas_credit_service),
     shop_service: TenantShopService = Depends(get_saas_shop_service),
+    agency_service: AgencyManagementService = Depends(get_saas_agency_service),
+    queue: RedisJobQueue = Depends(get_job_queue),
 ) -> SaasShopUnlockResponse:
     try:
         unlock_res = await credit_service.unlock_shop(
@@ -528,6 +567,17 @@ async def unlock_saas_shop(
         plan_tier=ctx.plan_tier,
         shop_id=shop_id,
     )
+    if not unlock_res.already_unlocked and ctx.plan_tier == "agency":
+        await agency_service.enqueue_event_for_tenant(
+            tenant_id=ctx.tenant_id,
+            event_type="lead.unlocked",
+            event_data={
+                "shop_id": str(shop_id),
+                "domain": unmasked_shop.domain,
+                "company_name": unmasked_shop.company_name,
+            },
+            queue=queue,
+        )
     return SaasShopUnlockResponse(
         shop_id=unlock_res.shop_id,
         profile_id=unlock_res.profile_id,
@@ -798,3 +848,424 @@ def admin_update_plan_endpoint(
         "plan_tier": tenant.plan_tier,
         "daily_live_search_limit": tenant.daily_live_search_limit,
     }
+
+
+# ============================================================================
+# 6. Phase 4: HubSpot CRM (Agency), Stripe Billing, Team-Seats, API-Keys & Webhooks
+# ============================================================================
+
+
+@router.get("/integrations/hubspot", response_model=HubSpotStatusRead)
+def get_hubspot_status(
+    ctx: TenantAuthContext = Depends(require_plan("agency")),
+    hubspot_service: TenantHubSpotService = Depends(get_saas_hubspot_service),
+) -> HubSpotStatusRead:
+    st = hubspot_service.get_status(ctx.tenant_id)
+    return HubSpotStatusRead(is_connected=st.is_connected, masked_token=st.masked_token)
+
+
+@router.put("/integrations/hubspot", response_model=HubSpotStatusRead)
+def connect_hubspot_integration(
+    payload: HubSpotTokenConnectRequest,
+    ctx: TenantAuthContext = Depends(require_plan("agency")),
+    hubspot_service: TenantHubSpotService = Depends(get_saas_hubspot_service),
+) -> HubSpotStatusRead:
+    try:
+        st = hubspot_service.connect_token(
+            tenant_id=ctx.tenant_id,
+            user_role=ctx.role,
+            access_token=payload.access_token,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    return HubSpotStatusRead(is_connected=st.is_connected, masked_token=st.masked_token)
+
+
+@router.delete("/integrations/hubspot", status_code=status.HTTP_204_NO_CONTENT)
+def disconnect_hubspot_integration(
+    ctx: TenantAuthContext = Depends(require_plan("agency")),
+    hubspot_service: TenantHubSpotService = Depends(get_saas_hubspot_service),
+) -> Response:
+    try:
+        hubspot_service.disconnect_token(tenant_id=ctx.tenant_id, user_role=ctx.role)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/shops/{shop_id}/sync-hubspot", response_model=HubSpotShopSyncResponse)
+async def sync_unlocked_shop_to_hubspot(
+    shop_id: uuid.UUID,
+    ctx: TenantAuthContext = Depends(require_plan("agency")),
+    hubspot_service: TenantHubSpotService = Depends(get_saas_hubspot_service),
+    agency_service: AgencyManagementService = Depends(get_saas_agency_service),
+    queue: RedisJobQueue = Depends(get_job_queue),
+) -> HubSpotShopSyncResponse:
+    try:
+        res = await hubspot_service.sync_unlocked_shop(
+            tenant_id=ctx.tenant_id,
+            shop_id=shop_id,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ShopUnlockBlockedError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except CrmConfigurationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    if res.sync_status == "synced":
+        await agency_service.enqueue_event_for_tenant(
+            tenant_id=ctx.tenant_id,
+            event_type="lead.hubspot_synced",
+            event_data={
+                "shop_id": str(res.shop_id),
+                "domain": res.domain,
+                "hubspot_company_id": res.hubspot_company_id,
+                "action": res.action,
+            },
+            queue=queue,
+        )
+
+    return HubSpotShopSyncResponse(
+        shop_id=res.shop_id,
+        domain=res.domain,
+        hubspot_company_id=res.hubspot_company_id,
+        sync_status=res.sync_status,
+        action=res.action,
+        error=res.error,
+    )
+
+
+@router.post("/billing/checkout-session", response_model=StripeCheckoutCreateResponse)
+async def create_stripe_checkout_session(
+    payload: StripeCheckoutCreateRequest,
+    ctx: TenantAuthContext = Depends(get_current_tenant_context),
+    billing_service: StripeBillingService = Depends(get_saas_billing_service),
+) -> StripeCheckoutCreateResponse:
+    try:
+        res = await billing_service.create_checkout_session(
+            tenant_id=ctx.tenant_id,
+            user_role=ctx.role,
+            user_email=ctx.email,
+            checkout_kind=payload.checkout_kind,
+            target_plan=payload.target_plan,
+            credits_amount=payload.credits_amount,
+            success_url=payload.success_url,
+            cancel_url=payload.cancel_url,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except (StripeConfigurationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    except StripeUpstreamError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+    return StripeCheckoutCreateResponse(
+        session_id=res.session_id,
+        checkout_url=res.checkout_url,
+    )
+
+
+@router.post("/billing/portal-session", response_model=StripePortalCreateResponse)
+async def create_stripe_portal_session(
+    payload: StripePortalCreateRequest,
+    ctx: TenantAuthContext = Depends(get_current_tenant_context),
+    billing_service: StripeBillingService = Depends(get_saas_billing_service),
+) -> StripePortalCreateResponse:
+    try:
+        res = await billing_service.create_billing_portal_session(
+            tenant_id=ctx.tenant_id,
+            user_role=ctx.role,
+            return_url=payload.return_url,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except (StripeConfigurationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    except StripeUpstreamError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+    return StripePortalCreateResponse(portal_url=res.portal_url)
+
+
+@router.post("/billing/webhooks/stripe", response_model=StripeWebhookAckResponse)
+async def receive_stripe_webhook(
+    request: Request,
+    billing_service: StripeBillingService = Depends(get_saas_billing_service),
+) -> StripeWebhookAckResponse:
+    raw_body = await request.body()
+    sig_header = request.headers.get("stripe-signature")
+    try:
+        res = billing_service.process_webhook(
+            raw_body=raw_body,
+            signature_header=sig_header,
+        )
+    except StripeSignatureError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except (StripeConfigurationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    return StripeWebhookAckResponse(
+        event_id=res.event_id,
+        event_type=res.event_type,
+        handled=res.handled,
+        credits_granted=res.credits_granted,
+        updated_plan_tier=res.updated_plan_tier,
+    )
+
+
+@router.get("/team/members", response_model=list[TeamMemberRead])
+def list_agency_team_members(
+    ctx: TenantAuthContext = Depends(require_plan("agency")),
+    agency_service: AgencyManagementService = Depends(get_saas_agency_service),
+) -> list[TeamMemberRead]:
+    rows = agency_service.list_team_members(tenant_id=ctx.tenant_id)
+    return [
+        TeamMemberRead(
+            id=u.id,
+            email=u.email,
+            full_name=u.full_name,
+            role=u.role,  # type: ignore[arg-type]
+            is_active=u.is_active,
+            created_at=u.created_at,
+        )
+        for u in rows
+    ]
+
+
+@router.post(
+    "/team/members",
+    response_model=TeamMemberRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_agency_team_member(
+    payload: TeamMemberCreateRequest,
+    ctx: TenantAuthContext = Depends(require_plan("agency")),
+    agency_service: AgencyManagementService = Depends(get_saas_agency_service),
+) -> TeamMemberRead:
+    try:
+        u = agency_service.add_team_member(
+            tenant_id=ctx.tenant_id,
+            acting_role=ctx.role,
+            email=payload.email,
+            full_name=payload.full_name,
+            password=payload.password,
+            role=payload.role,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except AuthConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except (AuthError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    return TeamMemberRead(
+        id=u.id,
+        email=u.email,
+        full_name=u.full_name,
+        role=u.role,  # type: ignore[arg-type]
+        is_active=u.is_active,
+        created_at=u.created_at,
+    )
+
+
+@router.delete("/team/members/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_agency_team_member(
+    member_id: uuid.UUID,
+    ctx: TenantAuthContext = Depends(require_plan("agency")),
+    agency_service: AgencyManagementService = Depends(get_saas_agency_service),
+) -> Response:
+    try:
+        agency_service.remove_team_member(
+            tenant_id=ctx.tenant_id,
+            acting_user_id=ctx.user_id,
+            acting_role=ctx.role,
+            target_user_id=member_id,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/api-keys", response_model=list[ApiKeyRead])
+def list_agency_api_keys(
+    ctx: TenantAuthContext = Depends(require_plan("agency")),
+    agency_service: AgencyManagementService = Depends(get_saas_agency_service),
+) -> list[ApiKeyRead]:
+    rows = agency_service.list_api_keys(tenant_id=ctx.tenant_id)
+    return [
+        ApiKeyRead(
+            id=r.id,
+            name=r.name,
+            key_prefix=r.key_prefix,
+            last_used_at=r.last_used_at,
+            created_at=r.created_at,
+        )
+        for r in rows
+    ]
+
+
+@router.post(
+    "/api-keys",
+    response_model=ApiKeyCreatedResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_agency_api_key(
+    payload: ApiKeyCreateRequest,
+    ctx: TenantAuthContext = Depends(require_plan("agency")),
+    agency_service: AgencyManagementService = Depends(get_saas_agency_service),
+) -> ApiKeyCreatedResponse:
+    try:
+        created = agency_service.create_api_key(
+            tenant_id=ctx.tenant_id,
+            acting_user_id=ctx.user_id,
+            acting_role=ctx.role,
+            name=payload.name,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    r = created.key_record
+    return ApiKeyCreatedResponse(
+        api_key=ApiKeyRead(
+            id=r.id,
+            name=r.name,
+            key_prefix=r.key_prefix,
+            last_used_at=r.last_used_at,
+            created_at=r.created_at,
+        ),
+        plaintext_key=created.plaintext_key,
+    )
+
+
+@router.delete("/api-keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_agency_api_key(
+    key_id: uuid.UUID,
+    ctx: TenantAuthContext = Depends(require_plan("agency")),
+    agency_service: AgencyManagementService = Depends(get_saas_agency_service),
+) -> Response:
+    try:
+        agency_service.revoke_api_key(
+            tenant_id=ctx.tenant_id,
+            acting_role=ctx.role,
+            key_id=key_id,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/webhooks", response_model=list[WebhookEndpointRead])
+def list_agency_webhooks(
+    ctx: TenantAuthContext = Depends(require_plan("agency")),
+    agency_service: AgencyManagementService = Depends(get_saas_agency_service),
+) -> list[WebhookEndpointRead]:
+    rows = agency_service.list_webhook_endpoints(tenant_id=ctx.tenant_id)
+    return [
+        WebhookEndpointRead(
+            id=r.id,
+            target_url=r.target_url,
+            events=list(r.events or []),
+            is_active=r.is_active,
+            last_triggered_at=r.last_triggered_at,
+            last_error=r.last_error,
+            created_at=r.created_at,
+        )
+        for r in rows
+    ]
+
+
+@router.post(
+    "/webhooks",
+    response_model=WebhookEndpointCreatedResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_agency_webhook(
+    payload: WebhookEndpointCreateRequest,
+    ctx: TenantAuthContext = Depends(require_plan("agency")),
+    agency_service: AgencyManagementService = Depends(get_saas_agency_service),
+) -> WebhookEndpointCreatedResponse:
+    try:
+        created = agency_service.create_webhook_endpoint(
+            tenant_id=ctx.tenant_id,
+            acting_role=ctx.role,
+            target_url=payload.target_url,
+            events=payload.events,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    r = created.endpoint
+    return WebhookEndpointCreatedResponse(
+        webhook=WebhookEndpointRead(
+            id=r.id,
+            target_url=r.target_url,
+            events=list(r.events or []),
+            is_active=r.is_active,
+            last_triggered_at=r.last_triggered_at,
+            last_error=r.last_error,
+            created_at=r.created_at,
+        ),
+        signing_secret=created.plaintext_signing_secret,
+    )
+
+
+@router.delete("/webhooks/{webhook_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_agency_webhook(
+    webhook_id: uuid.UUID,
+    ctx: TenantAuthContext = Depends(require_plan("agency")),
+    agency_service: AgencyManagementService = Depends(get_saas_agency_service),
+) -> Response:
+    try:
+        agency_service.delete_webhook_endpoint(
+            tenant_id=ctx.tenant_id,
+            acting_role=ctx.role,
+            webhook_id=webhook_id,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

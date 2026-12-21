@@ -34,6 +34,18 @@ class Settings(BaseSettings):
     hubspot_access_token: str | None = None
     hubspot_timeout_seconds: float = 15.0
 
+    app_encryption_key: str | None = None
+
+    stripe_api_base_url: str = "https://api.stripe.com"
+    stripe_secret_key: str | None = None
+    stripe_webhook_secret: str | None = None
+    stripe_price_pro_monthly: str | None = None
+    stripe_price_agency_monthly: str | None = None
+    stripe_price_credits_100: str | None = None
+    stripe_pro_monthly_credits: int = 100
+    stripe_agency_monthly_credits: int = 500
+    agency_max_team_seats: int = 10
+
     public_base_url: str = "http://127.0.0.1:8000"
     smtp_host: str | None = None
     smtp_port: int = 587

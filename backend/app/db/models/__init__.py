@@ -22,6 +22,7 @@ from app.db.models.saas_models import (
     GlobalSearchCache,
     GlobalShop,
     Tenant,
+    TenantApiKey,
     TenantList,
     TenantListItem,
     TenantLiveSearchLog,
@@ -29,6 +30,7 @@ from app.db.models.saas_models import (
     TenantShopProfile,
     TenantUser,
     TenantUserSession,
+    TenantWebhookEndpoint,
 )
 from app.db.models.scoring_models import IcpProfile, LeadScore, PricingConfig
 
@@ -56,6 +58,7 @@ __all__ = [
     "PasswordResetToken",
     "PricingConfig",
     "Tenant",
+    "TenantApiKey",
     "TenantList",
     "TenantListItem",
     "TenantLiveSearchLog",
@@ -63,6 +66,7 @@ __all__ = [
     "TenantShopProfile",
     "TenantUser",
     "TenantUserSession",
+    "TenantWebhookEndpoint",
     "User",
     "UserSession",
     "WebEntity",
