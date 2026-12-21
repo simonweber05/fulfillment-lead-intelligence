@@ -82,7 +82,7 @@ class AgencyManagementService:
 
     @staticmethod
     def _ensure_agency(tenant: Tenant) -> None:
-        if tenant.plan_tier != "agency":
+        if tenant.plan_tier != "agency" and not tenant.is_system_admin:
             raise PlanFeatureForbiddenError(
                 "Team-Seats, API-Keys und Webhooks sind exklusiv im Agency-Plan verfügbar."
             )
@@ -451,7 +451,7 @@ class AgencyManagementService:
         bind_session_rls_context(self._db, tenant_id, enforce_role=True)
         try:
             tenant = self._db.get(Tenant, tenant_id)
-            if tenant is None or tenant.plan_tier != "agency":
+            if tenant is None or (tenant.plan_tier != "agency" and not tenant.is_system_admin):
                 return 0
 
             endpoints = (
@@ -506,7 +506,7 @@ class AgencyManagementService:
             ).scalar_one_or_none()
             if (
                 tenant is None
-                or tenant.plan_tier != "agency"
+                or (tenant.plan_tier != "agency" and not tenant.is_system_admin)
                 or endpoint is None
                 or not endpoint.is_active
             ):

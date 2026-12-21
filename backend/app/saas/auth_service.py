@@ -7,21 +7,26 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.auth.auth_service import AuthConflictError, AuthError, AuthRateLimitError
+from app.auth.mailer import is_smtp_configured, send_password_reset_email
 from app.auth.security import (
     ACCOUNT_LOCKOUT_MINUTES,
     DUMMY_PASSWORD_HASH,
     MAX_FAILED_LOGIN_ATTEMPTS,
+    PASSWORD_RESET_TTL_MINUTES,
     SESSION_TTL_DAYS,
     hash_password,
     hash_session_token,
     needs_password_rehash,
+    summarize_user_agent,
     validate_password_strength,
     verify_password,
 )
+from app.core.config import settings
 from app.db.models.saas_models import (
     FREE_PLAN_DAILY_LIVE_SEARCH_LIMIT,
     Tenant,
     TenantApiKey,
+    TenantPasswordResetToken,
     TenantUser,
     TenantUserSession,
 )
@@ -30,8 +35,10 @@ from app.db.rls import (
     clear_session_rls_context,
     resolve_auth_target_by_api_key_hash,
     resolve_auth_target_by_email,
+    resolve_auth_target_by_reset_hash,
     resolve_auth_target_by_session_hash,
 )
+from app.dtos.saas import SaasForgotPasswordResponse, SaasSessionRead
 from app.saas.agency_service import API_KEY_PREFIX
 from app.scoring.icp_profile import build_default_weber_simon_config
 
@@ -51,6 +58,9 @@ class TenantAuthContext:
     full_name: str | None
     role: str
     session_id: uuid.UUID
+    created_at: datetime | None = None
+    last_login_at: datetime | None = None
+    password_changed_at: datetime | None = None
 
 
 class SaasAuthService:
@@ -95,6 +105,9 @@ class SaasAuthService:
             full_name=user.full_name,
             role=user.role,
             session_id=session_id,
+            created_at=user.created_at,
+            last_login_at=user.last_login_at,
+            password_changed_at=user.password_changed_at,
         )
 
     def _create_session_row(
@@ -344,7 +357,7 @@ class SaasAuthService:
             key_row = self._db.get(TenantApiKey, resolved.api_key_id)
             if (
                 tenant is None
-                or tenant.plan_tier != "agency"
+                or (tenant.plan_tier != "agency" and not tenant.is_system_admin)
                 or key_row is None
                 or key_row.revoked_at is not None
             ):
@@ -397,6 +410,370 @@ class SaasAuthService:
                     TenantUserSession.tenant_id == resolved.tenant_id,
                 )
             )
+            self._db.commit()
+        finally:
+            clear_session_rls_context(self._db)
+
+    def update_profile(
+        self,
+        *,
+        ctx: TenantAuthContext,
+        full_name: str,
+        tenant_name: str | None = None,
+    ) -> TenantAuthContext:
+        clean_name = full_name.strip()
+        if len(clean_name) < 2:
+            raise AuthError("Bitte einen gültigen Namen eingeben (mind. 2 Zeichen).")
+
+        now = datetime.now(timezone.utc)
+        bind_session_rls_context(self._db, ctx.tenant_id, enforce_role=True)
+        try:
+            tenant = self._db.get(Tenant, ctx.tenant_id)
+            user = self._db.get(TenantUser, ctx.user_id)
+            if tenant is None or user is None:
+                raise AuthError("Benutzerkonto nicht gefunden.")
+
+            user.full_name = clean_name
+            user.updated_at = now
+
+            if tenant_name is not None and tenant_name.strip():
+                if ctx.role != "owner":
+                    raise AuthError("Nur Mandanten-Owner dürfen den Firmennamen ändern.")
+                clean_tenant = tenant_name.strip()
+                if len(clean_tenant) < 2:
+                    raise AuthError("Firmenname muss mindestens 2 Zeichen lang sein.")
+                tenant.name = clean_tenant
+                tenant.updated_at = now
+
+            self._db.commit()
+            self._db.refresh(tenant)
+            self._db.refresh(user)
+            return self._to_context(tenant, user, ctx.session_id)
+        finally:
+            clear_session_rls_context(self._db)
+
+    def change_email(
+        self,
+        *,
+        ctx: TenantAuthContext,
+        new_email: str,
+        current_password: str,
+    ) -> TenantAuthContext:
+        clean_email = self._normalize_email(new_email)
+        now = datetime.now(timezone.utc)
+
+        bind_session_rls_context(self._db, None, enforce_role=True)
+        try:
+            existing = resolve_auth_target_by_email(self._db, clean_email)
+            if existing is not None and existing.user_id != ctx.user_id:
+                raise AuthConflictError(
+                    "Diese E-Mail-Adresse wird bereits von einem anderen Konto verwendet."
+                )
+
+            bind_session_rls_context(self._db, ctx.tenant_id, enforce_role=True)
+            tenant = self._db.get(Tenant, ctx.tenant_id)
+            user = self._db.execute(
+                select(TenantUser)
+                .where(TenantUser.id == ctx.user_id)
+                .with_for_update()
+            ).scalar_one_or_none()
+            if tenant is None or user is None:
+                raise AuthError("Benutzerkonto nicht gefunden.")
+
+            if not verify_password(current_password, user.password_hash):
+                raise AuthError("Das aktuelle Passwort ist falsch.")
+
+            user.email = clean_email
+            user.updated_at = now
+            self._db.commit()
+            self._db.refresh(tenant)
+            self._db.refresh(user)
+            return self._to_context(tenant, user, ctx.session_id)
+        finally:
+            clear_session_rls_context(self._db)
+
+    def change_password(
+        self,
+        *,
+        ctx: TenantAuthContext,
+        current_password: str,
+        new_password: str,
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+    ) -> str:
+        now = datetime.now(timezone.utc)
+        bind_session_rls_context(self._db, ctx.tenant_id, enforce_role=True)
+        try:
+            user = self._db.execute(
+                select(TenantUser)
+                .where(TenantUser.id == ctx.user_id)
+                .with_for_update()
+            ).scalar_one_or_none()
+            if user is None:
+                raise AuthError("Benutzerkonto nicht gefunden.")
+
+            if not verify_password(current_password, user.password_hash):
+                raise AuthError("Das aktuelle Passwort ist falsch.")
+            if current_password == new_password:
+                raise AuthError(
+                    "Das neue Passwort muss sich vom bisherigen Passwort unterscheiden."
+                )
+            try:
+                validate_password_strength(new_password, email=user.email)
+            except ValueError as exc:
+                raise AuthError(str(exc)) from exc
+
+            user.password_hash = hash_password(new_password)
+            user.password_changed_at = now
+            user.updated_at = now
+
+            self._db.execute(
+                delete(TenantUserSession).where(
+                    TenantUserSession.user_id == user.id,
+                    TenantUserSession.tenant_id == ctx.tenant_id,
+                )
+            )
+            raw_token, _ = self._create_session_row(
+                tenant_id=ctx.tenant_id,
+                user_id=user.id,
+                now=now,
+                ip_address=ip_address,
+                user_agent=user_agent,
+            )
+            self._db.commit()
+            return raw_token
+        finally:
+            clear_session_rls_context(self._db)
+
+    def request_password_reset(
+        self,
+        *,
+        email: str,
+        base_url: str,
+    ) -> SaasForgotPasswordResponse:
+        generic_msg = (
+            "Falls ein Konto für diese E-Mail existiert, wurde ein Link zum "
+            "Zurücksetzen des Passworts versendet."
+        )
+        try:
+            clean_email = self._normalize_email(email)
+        except AuthError:
+            return SaasForgotPasswordResponse(message=generic_msg)
+
+        now = datetime.now(timezone.utc)
+        bind_session_rls_context(self._db, None, enforce_role=True)
+        try:
+            resolved = resolve_auth_target_by_email(self._db, clean_email)
+            if resolved is None or not resolved.is_active:
+                return SaasForgotPasswordResponse(message=generic_msg)
+
+            bind_session_rls_context(self._db, resolved.tenant_id, enforce_role=True)
+            user = self._db.get(TenantUser, resolved.user_id)
+            if user is None or not user.is_active:
+                return SaasForgotPasswordResponse(message=generic_msg)
+
+            self._db.execute(
+                delete(TenantPasswordResetToken).where(
+                    TenantPasswordResetToken.user_id == user.id,
+                    TenantPasswordResetToken.tenant_id == resolved.tenant_id,
+                )
+            )
+            raw_token = secrets.token_urlsafe(32)
+            reset_row = TenantPasswordResetToken(
+                id=uuid.uuid4(),
+                tenant_id=resolved.tenant_id,
+                user_id=user.id,
+                token_hash=hash_session_token(raw_token),
+                expires_at=now + timedelta(minutes=PASSWORD_RESET_TTL_MINUTES),
+                created_at=now,
+            )
+            self._db.add(reset_row)
+            self._db.commit()
+
+            reset_url = f"{base_url.rstrip('/')}/dashboard?reset_token={raw_token}"
+            sent = send_password_reset_email(
+                to_email=user.email,
+                full_name=user.full_name or "",
+                reset_url=reset_url,
+                expires_minutes=PASSWORD_RESET_TTL_MINUTES,
+            )
+            dev_token: str | None = None
+            if not sent and not is_smtp_configured() and settings.app_env.strip().lower() in {
+                "local",
+                "dev",
+                "development",
+                "test",
+                "ci",
+            }:
+                dev_token = raw_token
+
+            return SaasForgotPasswordResponse(
+                message=generic_msg,
+                dev_reset_token=dev_token,
+            )
+        finally:
+            clear_session_rls_context(self._db)
+
+    def reset_password(self, *, raw_token: str, new_password: str) -> None:
+        cleaned = raw_token.strip()
+        if not cleaned:
+            raise AuthError("Ungültiger oder abgelaufener Reset-Token.")
+
+        token_hash = hash_session_token(cleaned)
+        now = datetime.now(timezone.utc)
+        bind_session_rls_context(self._db, None, enforce_role=True)
+        try:
+            resolved = resolve_auth_target_by_reset_hash(self._db, token_hash)
+            if (
+                resolved is None
+                or resolved.used_at is not None
+                or resolved.expires_at <= now
+            ):
+                raise AuthError("Ungültiger oder abgelaufener Reset-Token.")
+
+            bind_session_rls_context(self._db, resolved.tenant_id, enforce_role=True)
+            reset_row = self._db.execute(
+                select(TenantPasswordResetToken)
+                .where(TenantPasswordResetToken.id == resolved.reset_id)
+                .with_for_update()
+            ).scalar_one_or_none()
+            user = self._db.execute(
+                select(TenantUser)
+                .where(TenantUser.id == resolved.user_id)
+                .with_for_update()
+            ).scalar_one_or_none()
+            if (
+                reset_row is None
+                or reset_row.used_at is not None
+                or reset_row.expires_at <= now
+                or user is None
+                or not user.is_active
+            ):
+                raise AuthError("Ungültiger oder abgelaufener Reset-Token.")
+
+            try:
+                validate_password_strength(new_password, email=user.email)
+            except ValueError as exc:
+                raise AuthError(str(exc)) from exc
+
+            reset_row.used_at = now
+            user.password_hash = hash_password(new_password)
+            user.password_changed_at = now
+            user.failed_login_attempts = 0
+            user.locked_until = None
+            user.updated_at = now
+
+            self._db.execute(
+                delete(TenantUserSession).where(
+                    TenantUserSession.user_id == user.id,
+                    TenantUserSession.tenant_id == resolved.tenant_id,
+                )
+            )
+            self._db.commit()
+        finally:
+            clear_session_rls_context(self._db)
+
+    def list_sessions(self, *, ctx: TenantAuthContext) -> list[SaasSessionRead]:
+        now = datetime.now(timezone.utc)
+        bind_session_rls_context(self._db, ctx.tenant_id, enforce_role=True)
+        try:
+            rows = (
+                self._db.execute(
+                    select(TenantUserSession)
+                    .where(
+                        TenantUserSession.tenant_id == ctx.tenant_id,
+                        TenantUserSession.user_id == ctx.user_id,
+                        TenantUserSession.expires_at > now,
+                    )
+                    .order_by(TenantUserSession.last_used_at.desc())
+                )
+                .scalars()
+                .all()
+            )
+            return [
+                SaasSessionRead(
+                    id=s.id,
+                    device_label=summarize_user_agent(s.user_agent),
+                    ip_address=s.ip_address,
+                    user_agent=s.user_agent,
+                    is_current=(s.id == ctx.session_id),
+                    last_used_at=s.last_used_at,
+                    expires_at=s.expires_at,
+                    created_at=s.created_at,
+                )
+                for s in rows
+            ]
+        finally:
+            clear_session_rls_context(self._db)
+
+    def revoke_session(
+        self,
+        *,
+        ctx: TenantAuthContext,
+        session_id: uuid.UUID,
+    ) -> bool:
+        bind_session_rls_context(self._db, ctx.tenant_id, enforce_role=True)
+        try:
+            row = self._db.execute(
+                select(TenantUserSession).where(
+                    TenantUserSession.id == session_id,
+                    TenantUserSession.user_id == ctx.user_id,
+                    TenantUserSession.tenant_id == ctx.tenant_id,
+                )
+            ).scalar_one_or_none()
+            if row is None:
+                raise LookupError("Sitzung nicht gefunden.")
+            was_current = row.id == ctx.session_id
+            self._db.delete(row)
+            self._db.commit()
+            return was_current
+        finally:
+            clear_session_rls_context(self._db)
+
+    def revoke_other_sessions(self, *, ctx: TenantAuthContext) -> int:
+        bind_session_rls_context(self._db, ctx.tenant_id, enforce_role=True)
+        try:
+            res = self._db.execute(
+                delete(TenantUserSession).where(
+                    TenantUserSession.tenant_id == ctx.tenant_id,
+                    TenantUserSession.user_id == ctx.user_id,
+                    TenantUserSession.id != ctx.session_id,
+                )
+            )
+            self._db.commit()
+            return int(res.rowcount or 0)
+        finally:
+            clear_session_rls_context(self._db)
+
+    def delete_account(
+        self,
+        *,
+        ctx: TenantAuthContext,
+        current_password: str,
+    ) -> None:
+        bind_session_rls_context(self._db, ctx.tenant_id, enforce_role=True)
+        try:
+            tenant = self._db.get(Tenant, ctx.tenant_id)
+            user = self._db.execute(
+                select(TenantUser)
+                .where(TenantUser.id == ctx.user_id)
+                .with_for_update()
+            ).scalar_one_or_none()
+            if tenant is None or user is None:
+                raise AuthError("Benutzerkonto nicht gefunden.")
+
+            if not verify_password(current_password, user.password_hash):
+                raise AuthError("Das aktuelle Passwort ist falsch.")
+
+            if tenant.is_system_admin and ctx.role == "owner":
+                raise AuthError(
+                    "Das primäre System-Admin-Mandantenkonto ist vor versehentlicher Löschung geschützt."
+                )
+
+            if ctx.role == "owner":
+                self._db.delete(tenant)
+            else:
+                self._db.delete(user)
             self._db.commit()
         finally:
             clear_session_rls_context(self._db)

@@ -49,6 +49,20 @@ class ResolvedApiKeyTarget:
     revoked_at: datetime | None
 
 
+@dataclass(frozen=True)
+class AdminTenantSummaryRow:
+    tenant_id: uuid.UUID
+    tenant_name: str
+    plan_tier: str
+    credit_balance: int
+    daily_live_search_limit: int
+    is_system_admin: bool
+    owner_email: str | None
+    users_count: int
+    unlocked_shops_count: int
+    created_at: datetime
+
+
 def _apply_rls_to_connection(
     conn: Connection,
     *,
@@ -97,8 +111,18 @@ def bind_session_rls_context(
 
 
 def clear_session_rls_context(db: Session) -> None:
-    db.info.pop(_INFO_ENFORCE_RLS, None)
+    was_enforced = bool(db.info.pop(_INFO_ENFORCE_RLS, None))
     db.info.pop(_INFO_TENANT_ID, None)
+    if was_enforced and db.in_transaction():
+        try:
+            conn = db.connection()
+            conn.execute(text("RESET ROLE"))
+            conn.execute(
+                text("SELECT set_config(:guc_name, '', true)"),
+                {"guc_name": TENANT_GUC_NAME},
+            )
+        except Exception:
+            db.rollback()
 
 
 @contextmanager
@@ -216,3 +240,37 @@ def resolve_tenant_id_by_stripe_customer(
     if row is None:
         return None
     return row.tenant_id
+
+
+def admin_list_tenants_directory(
+    db: Session,
+    *,
+    acting_admin_tenant_id: uuid.UUID,
+) -> list[AdminTenantSummaryRow]:
+    bind_session_rls_context(db, acting_admin_tenant_id, enforce_role=True)
+    try:
+        rows = db.execute(
+            text(
+                "SELECT tenant_id, tenant_name, plan_tier, credit_balance, "
+                "daily_live_search_limit, is_system_admin, owner_email, "
+                "users_count, unlocked_shops_count, created_at "
+                "FROM public.admin_list_tenants_summary()"
+            )
+        ).all()
+        return [
+            AdminTenantSummaryRow(
+                tenant_id=r.tenant_id,
+                tenant_name=r.tenant_name,
+                plan_tier=r.plan_tier,
+                credit_balance=int(r.credit_balance),
+                daily_live_search_limit=int(r.daily_live_search_limit),
+                is_system_admin=bool(r.is_system_admin),
+                owner_email=r.owner_email,
+                users_count=int(r.users_count or 0),
+                unlocked_shops_count=int(r.unlocked_shops_count or 0),
+                created_at=r.created_at,
+            )
+            for r in rows
+        ]
+    finally:
+        clear_session_rls_context(db)

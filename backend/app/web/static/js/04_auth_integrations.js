@@ -1,4 +1,4 @@
-// Auth & Profile
+// SaaS Auth, Profile, Billing, Agency & System-Admin Console
 let lastDevResetToken = "";
 
 const CLIENT_WEAK_PASSWORDS = new Set([
@@ -30,10 +30,7 @@ const CLIENT_WEAK_PASSWORDS = new Set([
 
 function evaluatePasswordStrength(pwd, emailHint = "") {
   if (!pwd) {
-    return {
-      level: 0,
-      label: "Mindestens 8 Zeichen, kein häufiges Standardpasswort",
-    };
+    return { level: 0, label: "Mindestens 8 Zeichen, kein häufiges Standardpasswort" };
   }
   const trimmed = pwd.trim();
   const lowered = trimmed.toLowerCase();
@@ -112,28 +109,24 @@ function formatDateTimeDe(iso) {
 }
 
 const AUTH_SUBTITLES = {
-  login: "Melde dich an, um Leads zu filtern und mit deinem HubSpot-Account zu verbinden.",
-  register: "Erstelle ein Konto, um Leads zu filtern und Integrationen einzurichten.",
+  login: "Melde dich in deinem SaaS-Mandanten an, um Leads zu filtern, freizuschalten und zu synchronisieren.",
+  register: "Erstelle einen neuen Mandanten im Free-Plan (jederzeit auf Pro oder Agency erweiterbar).",
   forgot: "Passwort vergessen? Gib deine E-Mail-Adresse ein, um einen Reset-Link anzufordern.",
   reset: "Vergib jetzt ein neues Passwort für dein Konto.",
 };
 
 function clearAuthMessages() {
-  const errEl = document.getElementById("auth-error");
-  const noticeEl = document.getElementById("auth-notice");
-  if (errEl) {
-    errEl.classList.remove("visible");
-    errEl.textContent = "";
-  }
-  if (noticeEl) {
-    noticeEl.classList.remove("visible");
-    noticeEl.textContent = "";
-  }
+  ["auth-error", "auth-notice"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.classList.remove("visible");
+      el.textContent = "";
+    }
+  });
 }
 
 function showAuthError(message) {
-  const noticeEl = document.getElementById("auth-notice");
-  if (noticeEl) noticeEl.classList.remove("visible");
+  document.getElementById("auth-notice")?.classList.remove("visible");
   const errEl = document.getElementById("auth-error");
   if (errEl) {
     errEl.textContent = message;
@@ -142,8 +135,7 @@ function showAuthError(message) {
 }
 
 function showAuthNotice(message) {
-  const errEl = document.getElementById("auth-error");
-  if (errEl) errEl.classList.remove("visible");
+  document.getElementById("auth-error")?.classList.remove("visible");
   const noticeEl = document.getElementById("auth-notice");
   if (noticeEl) {
     noticeEl.textContent = message;
@@ -161,18 +153,14 @@ function setAuthMode(mode, options = {}) {
   });
 
   const subEl = document.getElementById("auth-subtitle");
-  if (subEl && AUTH_SUBTITLES[mode]) {
-    subEl.textContent = AUTH_SUBTITLES[mode];
-  }
+  if (subEl && AUTH_SUBTITLES[mode]) subEl.textContent = AUTH_SUBTITLES[mode];
 
   document.getElementById("auth-form-login").style.display = mode === "login" ? "flex" : "none";
   document.getElementById("auth-form-register").style.display = mode === "register" ? "flex" : "none";
   document.getElementById("auth-form-forgot").style.display = mode === "forgot" ? "flex" : "none";
   document.getElementById("auth-form-reset").style.display = mode === "reset" ? "flex" : "none";
 
-  if (!options.keepMessages) {
-    clearAuthMessages();
-  }
+  if (!options.keepMessages) clearAuthMessages();
 }
 
 document.querySelectorAll(".auth-tab").forEach((btn) => {
@@ -189,7 +177,9 @@ function showAuthScreen(initialMode = "login", options = {}) {
 function updateHeaderProfileTooltip(fullName) {
   const btn = document.getElementById("btn-header-profile");
   if (!btn) return;
-  const label = fullName ? `Profil & Integrationen (${fullName})` : "Profil & Integrationen";
+  const label = fullName
+    ? `Profil, Billing & Integrationen (${fullName})`
+    : "Profil, Billing & Integrationen";
   btn.setAttribute("aria-label", label);
   btn.setAttribute("title", label);
   btn.setAttribute("data-tooltip", label);
@@ -200,22 +190,33 @@ function showAppShell(user) {
   document.getElementById("auth-screen").classList.remove("visible");
   document.getElementById("app-shell").classList.add("visible");
   updateHeaderProfileTooltip(user.full_name);
+  updateSaasHeaderUI();
   renderChips();
   updateBannerToLeadsVisibility();
   loadActiveCrmOptions();
   loadIcpProfile();
-  loadPricingConfig();
   refreshAll();
 }
 
 async function checkAuthOnLoad() {
   const params = new URLSearchParams(window.location.search);
   const resetTokenFromUrl = (params.get("reset_token") || "").trim();
+  const billingState = (params.get("billing") || "").trim();
+
+  if (billingState) {
+    params.delete("billing");
+    const q = params.toString();
+    window.history.replaceState({}, "", `${window.location.pathname}${q ? `?${q}` : ""}`);
+  }
+
   if (resetTokenFromUrl) {
     params.delete("reset_token");
     const cleanQuery = params.toString();
-    const cleanUrl = `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ""}${window.location.hash}`;
-    window.history.replaceState({}, "", cleanUrl);
+    window.history.replaceState(
+      {},
+      "",
+      `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ""}${window.location.hash}`
+    );
     document.getElementById("reset-token").value = resetTokenFromUrl;
     showAuthScreen("reset");
     document.getElementById("reset-new-password").focus();
@@ -223,8 +224,11 @@ async function checkAuthOnLoad() {
   }
 
   try {
-    const user = await fetchJson("/api/v1/auth/me");
+    const user = await fetchJson("/api/v1/saas/auth/me");
     showAppShell(user);
+    if (billingState === "success") {
+      showToast("Stripe-Zahlung erfolgreich verarbeitet – Guthaben & Plan aktualisiert.");
+    }
   } catch (_err) {
     showAuthScreen("login");
   }
@@ -234,7 +238,7 @@ document.getElementById("auth-form-login").addEventListener("submit", async (e) 
   e.preventDefault();
   clearAuthMessages();
   try {
-    const user = await fetchJson("/api/v1/auth/login", {
+    const user = await fetchJson("/api/v1/saas/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -253,12 +257,14 @@ document.getElementById("auth-form-register").addEventListener("submit", async (
   e.preventDefault();
   clearAuthMessages();
   try {
-    const user = await fetchJson("/api/v1/auth/register", {
+    const fullName = document.getElementById("reg-name").value.trim();
+    const tenantName = document.getElementById("reg-company").value.trim() || `${fullName} Workspace`;
+    const user = await fetchJson("/api/v1/saas/auth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        full_name: document.getElementById("reg-name").value.trim(),
-        company_name: document.getElementById("reg-company").value.trim() || null,
+        full_name: fullName,
+        tenant_name: tenantName,
         email: document.getElementById("reg-email").value.trim(),
         password: document.getElementById("reg-password").value,
       }),
@@ -272,32 +278,22 @@ document.getElementById("auth-form-register").addEventListener("submit", async (
 
 document.getElementById("btn-forgot-password-link").addEventListener("click", () => {
   const loginEmail = document.getElementById("login-email").value.trim();
-  if (loginEmail) {
-    document.getElementById("forgot-email").value = loginEmail;
-  }
+  if (loginEmail) document.getElementById("forgot-email").value = loginEmail;
   document.getElementById("auth-forgot-dev-box").style.display = "none";
   lastDevResetToken = "";
   setAuthMode("forgot");
   document.getElementById("forgot-email").focus();
 });
 
-document.getElementById("btn-back-to-login-from-forgot").addEventListener("click", () => {
-  setAuthMode("login");
-});
-
-document.getElementById("btn-back-to-login-from-reset").addEventListener("click", () => {
-  setAuthMode("login");
-});
-
+document.getElementById("btn-back-to-login-from-forgot").addEventListener("click", () => setAuthMode("login"));
+document.getElementById("btn-back-to-login-from-reset").addEventListener("click", () => setAuthMode("login"));
 document.getElementById("btn-goto-reset-code").addEventListener("click", () => {
   setAuthMode("reset");
   document.getElementById("reset-token").focus();
 });
 
 document.getElementById("btn-dev-open-reset").addEventListener("click", () => {
-  if (lastDevResetToken) {
-    document.getElementById("reset-token").value = lastDevResetToken;
-  }
+  if (lastDevResetToken) document.getElementById("reset-token").value = lastDevResetToken;
   setAuthMode("reset");
   document.getElementById("reset-new-password").focus();
 });
@@ -312,7 +308,7 @@ document.getElementById("auth-form-forgot").addEventListener("submit", async (e)
   btn.disabled = true;
   try {
     const email = document.getElementById("forgot-email").value.trim();
-    const res = await fetchJson("/api/v1/auth/forgot-password", {
+    const res = await fetchJson("/api/v1/saas/auth/forgot-password", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email }),
@@ -345,25 +341,18 @@ document.getElementById("auth-form-reset").addEventListener("submit", async (e) 
   const btn = document.getElementById("btn-reset-submit");
   btn.disabled = true;
   try {
-    const res = await fetchJson("/api/v1/auth/reset-password", {
+    const res = await fetchJson("/api/v1/saas/auth/reset-password", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        token,
-        new_password: newPassword,
-      }),
+      body: JSON.stringify({ token, new_password: newPassword }),
     });
     const forgotEmail = document.getElementById("forgot-email").value.trim();
-    if (forgotEmail) {
-      document.getElementById("login-email").value = forgotEmail;
-    }
+    if (forgotEmail) document.getElementById("login-email").value = forgotEmail;
     document.getElementById("auth-form-reset").reset();
     document.getElementById("auth-forgot-dev-box").style.display = "none";
     lastDevResetToken = "";
     setAuthMode("login", { keepMessages: true });
-    showAuthNotice(
-      res.message || "Dein Passwort wurde erfolgreich zurückgesetzt. Du kannst dich jetzt anmelden."
-    );
+    showAuthNotice(res.message || "Passwort erfolgreich zurückgesetzt.");
     document.getElementById("login-password").focus();
   } catch (err) {
     showAuthError(err.message);
@@ -374,7 +363,7 @@ document.getElementById("auth-form-reset").addEventListener("submit", async (e) 
 
 document.getElementById("btn-logout").addEventListener("click", async () => {
   try {
-    await fetch("/api/v1/auth/logout", { method: "POST" });
+    await fetch("/api/v1/saas/auth/logout", { method: "POST" });
   } catch (_err) {
     // Ignore
   }
@@ -386,13 +375,11 @@ document.getElementById("btn-header-profile").addEventListener("click", () => sw
 function renderProfileAccountMeta() {
   const metaEl = document.getElementById("profile-account-meta");
   if (!metaEl || !currentUser) return;
-  const parts = [`Erstellt: ${formatDateTimeDe(currentUser.created_at)}`];
-  if (currentUser.last_login_at) {
-    parts.push(`Letzte Anmeldung: ${formatDateTimeDe(currentUser.last_login_at)}`);
-  }
-  if (currentUser.password_changed_at) {
-    parts.push(`Passwort geändert: ${formatDateTimeDe(currentUser.password_changed_at)}`);
-  }
+  const parts = [
+    `Rolle: ${currentUser.role}${currentUser.is_system_admin ? " (System-Admin)" : ""}`,
+  ];
+  if (currentUser.created_at) parts.push(`Erstellt: ${formatDateTimeDe(currentUser.created_at)}`);
+  if (currentUser.last_login_at) parts.push(`Letzte Anmeldung: ${formatDateTimeDe(currentUser.last_login_at)}`);
   metaEl.textContent = parts.join(" · ");
 }
 
@@ -401,12 +388,10 @@ async function loadActiveSessions() {
   const revokeOthersBtn = document.getElementById("btn-revoke-other-sessions");
   if (!listEl) return;
   try {
-    const sessions = await fetchJson("/api/v1/auth/sessions");
+    const sessions = await fetchJson("/api/v1/saas/auth/sessions");
     const otherCount = sessions.filter((s) => !s.is_current).length;
-    if (revokeOthersBtn) {
-      revokeOthersBtn.disabled = otherCount === 0;
-    }
-    if (sessions.length === 0) {
+    if (revokeOthersBtn) revokeOthersBtn.disabled = otherCount === 0;
+    if (!sessions.length) {
       listEl.innerHTML = `<p class="muted">Keine aktiven Sitzungen gefunden.</p>`;
       return;
     }
@@ -418,7 +403,7 @@ async function loadActiveSessions() {
         const ipPart = sess.ip_address ? `IP: <code>${escapeHtml(sess.ip_address)}</code> · ` : "";
         const revokeBtn = sess.is_current
           ? ""
-          : `<button type="button" class="btn btn-danger btn-sm btn-session-revoke" data-session-id="${escapeHtml(sess.public_id)}">Abmelden</button>`;
+          : `<button type="button" class="btn btn-danger btn-sm btn-session-revoke" data-session-id="${escapeHtml(sess.id)}">Abmelden</button>`;
         return `
           <div class="session-card ${sess.is_current ? "current" : ""}">
             <div>
@@ -440,81 +425,180 @@ async function loadActiveSessions() {
   }
 }
 
-async function loadProfileAndIntegrations() {
-  if (currentUser) {
-    document.getElementById("prof-email").value = currentUser.email || "";
-    document.getElementById("prof-name").value = currentUser.full_name || "";
-    document.getElementById("prof-company").value = currentUser.company_name || "";
-    renderProfileAccountMeta();
-  }
-  loadActiveSessions();
-  const listEl = document.getElementById("integrations-list");
+async function loadCreditLedgerAndBilling() {
+  if (!currentUser) return;
+  document.getElementById("billing-plan-val").textContent =
+    (currentUser.is_system_admin ? "ADMIN / " : "") + String(currentUser.plan_tier).toUpperCase();
+  document.getElementById("billing-credits-val").textContent = currentUser.credit_balance;
+  document.getElementById("billing-live-val").textContent = isSystemAdmin()
+    ? "Unbegrenzt"
+    : `${currentUser.remaining_live_searches_24h} / ${currentUser.daily_live_search_limit}`;
+
+  const tbody = document.getElementById("credit-ledger-tbody");
+  if (!tbody) return;
   try {
-    const items = await fetchJson("/api/v1/integrations");
-    listEl.innerHTML = items
-      .map((item) => {
-        const statusBadge = item.is_connected
-          ? `<span class="badge tier-A">Verbunden</span>`
-          : `<span class="badge tier-D">Nicht verbunden</span>`;
-        const loginInfo = item.login
-          ? `<div class="muted">Login: <code>${escapeHtml(item.login)}</code></div>`
-          : "";
-        const tokenInfo = item.masked_token
-          ? `<div class="muted">Gespeichertes Token/Passwort: <code>${escapeHtml(item.masked_token)}</code></div>`
-          : "";
-        const loginInputHtml = item.requires_login
-          ? `<div>
-              <label style="display:block;font-size:0.75rem;font-weight:600;color:var(--text-muted);margin-bottom:3px;">${escapeHtml(item.login_label || "Login")}</label>
-              <input type="text" class="int-login-input full-width" data-provider="${escapeHtml(item.provider)}" value="${escapeHtml(item.login || "")}" placeholder="${escapeHtml(item.login_placeholder || "")}" style="padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;" />
-            </div>`
-          : "";
-        const disconnectBtn = item.is_connected
-          ? `<button type="button" class="btn btn-danger btn-sm btn-int-disconnect" data-provider="${escapeHtml(item.provider)}">Trennen</button>`
+    const data = await fetchJson("/api/v1/saas/credits/ledger?limit=30");
+    currentUser.credit_balance = data.credit_balance;
+    document.getElementById("billing-credits-val").textContent = data.credit_balance;
+    updateSaasHeaderUI();
+    if (!data.entries.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="muted">Noch keine Credit-Buchungen vorhanden.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = data.entries
+      .map(
+        (e) => `
+          <tr>
+            <td>${escapeHtml(formatDateTimeDe(e.created_at))}</td>
+            <td><strong style="color:${e.amount >= 0 ? "var(--success-text)" : "var(--danger-text)"};">${e.amount >= 0 ? `+${e.amount}` : e.amount}</strong></td>
+            <td><code>${escapeHtml(e.reason)}</code></td>
+            <td class="muted">${escapeHtml(e.note || e.external_payment_id || (e.reference_shop_id ? `Shop ${String(e.reference_shop_id).slice(0, 8)}…` : "–"))}</td>
+          </tr>
+        `
+      )
+      .join("");
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="4" class="muted">${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+async function loadHubSpotAndAgencySettings() {
+  const hsBadge = document.getElementById("hubspot-status-badge");
+  const hsInfo = document.getElementById("hubspot-masked-info");
+  const hsDiscBtn = document.getElementById("btn-hubspot-disconnect");
+
+  if (!hasAgencyOrAdmin()) {
+    if (hsBadge) {
+      hsBadge.textContent = "Agency-Plan erforderlich";
+      hsBadge.className = "badge tier-C";
+    }
+    if (hsInfo) hsInfo.textContent = "Upgrade auf den Agency-Plan für direkten HubSpot-Sync, Team-Seats, API-Keys & Webhooks.";
+    document.getElementById("team-members-list").innerHTML = '<p class="muted">Im Agency-Plan verfügbar.</p>';
+    document.getElementById("apikeys-list").innerHTML = "";
+    document.getElementById("webhooks-list").innerHTML = "";
+    return;
+  }
+
+  try {
+    const hs = await fetchJson("/api/v1/saas/integrations/hubspot");
+    if (hsBadge) {
+      hsBadge.textContent = hs.is_connected ? "Verbunden" : "Nicht verbunden";
+      hsBadge.className = hs.is_connected ? "badge tier-A" : "badge tier-D";
+    }
+    if (hsInfo) {
+      hsInfo.innerHTML = hs.masked_token
+        ? `Verschlüsseltes Token aktiv: <code>${escapeHtml(hs.masked_token)}</code>`
+        : "Kein HubSpot Private-App-Token hinterlegt.";
+    }
+    if (hsDiscBtn) hsDiscBtn.style.display = hs.is_connected ? "inline-flex" : "none";
+  } catch (_err) {
+    // Ignore
+  }
+
+  try {
+    const members = await fetchJson("/api/v1/saas/team/members");
+    const teamEl = document.getElementById("team-members-list");
+    teamEl.innerHTML = members
+      .map((m) => {
+        const isSelf = currentUser && String(m.id) === String(currentUser.user_id);
+        const delBtn = !isSelf && currentUser?.role === "owner"
+          ? `<button type="button" class="btn btn-danger btn-sm btn-remove-member" data-member-id="${escapeHtml(m.id)}">Entfernen</button>`
           : "";
         return `
-          <div class="integration-card ${item.is_connected ? "connected" : ""}">
-            <div class="integration-head">
-              <strong>${escapeHtml(item.display_name)}</strong>
-              ${statusBadge}
-            </div>
-            <div class="muted">${escapeHtml(item.description)}</div>
-            ${loginInfo}
-            ${tokenInfo}
-            ${loginInputHtml}
+          <div class="session-card">
             <div>
-              <label style="display:block;font-size:0.75rem;font-weight:600;color:var(--text-muted);margin-bottom:3px;">${escapeHtml(item.credential_label)}</label>
-              <input type="password" class="int-token-input full-width" data-provider="${escapeHtml(item.provider)}" placeholder="${escapeHtml(item.credential_placeholder)}" style="padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;" />
+              <strong>${escapeHtml(m.full_name || m.email)}</strong>
+              <span class="badge tier-${m.role === "owner" ? "A" : "B"}">${escapeHtml(m.role)}</span>
+              <div class="muted">${escapeHtml(m.email)}</div>
             </div>
-            <div style="display:flex;justify-content:space-between;gap:8px;">
-              ${disconnectBtn}
-              <button type="button" class="btn btn-primary btn-sm btn-int-connect" data-provider="${escapeHtml(item.provider)}">
-                ${item.is_connected ? "Aktualisieren" : "Verbinden"}
-              </button>
-            </div>
+            ${delBtn}
           </div>
         `;
       })
       .join("");
-  } catch (err) {
-    listEl.innerHTML = `<div class="toast visible error">Integrationen konnten nicht geladen werden: ${escapeHtml(err.message)}</div>`;
+  } catch (_err) {
+    // Ignore
   }
+
+  try {
+    const keys = await fetchJson("/api/v1/saas/api-keys");
+    document.getElementById("apikeys-list").innerHTML = keys.length
+      ? keys
+          .map(
+            (k) => `
+            <div class="session-card">
+              <div>
+                <strong>${escapeHtml(k.name)}</strong> · <code>${escapeHtml(k.key_prefix)}…</code>
+                <div class="muted">Erstellt: ${escapeHtml(formatDateTimeDe(k.created_at))}</div>
+              </div>
+              <button type="button" class="btn btn-danger btn-sm btn-revoke-apikey" data-key-id="${escapeHtml(k.id)}">Widerrufen</button>
+            </div>
+          `
+          )
+          .join("")
+      : '<p class="muted">Noch keine API-Keys angelegt.</p>';
+  } catch (_err) {
+    // Ignore
+  }
+
+  try {
+    const hooks = await fetchJson("/api/v1/saas/webhooks");
+    document.getElementById("webhooks-list").innerHTML = hooks.length
+      ? hooks
+          .map(
+            (w) => `
+            <div class="session-card">
+              <div>
+                <strong>${escapeHtml(w.target_url)}</strong>
+                <div class="muted">Events: ${escapeHtml((w.events || []).join(", "))}${w.last_error ? ` · Fehler: ${escapeHtml(w.last_error)}` : ""}</div>
+              </div>
+              <button type="button" class="btn btn-danger btn-sm btn-delete-webhook" data-webhook-id="${escapeHtml(w.id)}">Löschen</button>
+            </div>
+          `
+          )
+          .join("")
+      : '<p class="muted">Noch keine Webhooks registriert.</p>';
+  } catch (_err) {
+    // Ignore
+  }
+}
+
+async function loadProfileAndIntegrations() {
+  if (!currentUser) return;
+  try {
+    currentUser = await fetchJson("/api/v1/saas/auth/me");
+    updateSaasHeaderUI();
+  } catch (_err) {
+    // Use cached
+  }
+  document.getElementById("prof-email").value = currentUser.email || "";
+  document.getElementById("prof-name").value = currentUser.full_name || "";
+  document.getElementById("prof-company").value = currentUser.tenant_name || "";
+  renderProfileAccountMeta();
+
+  await Promise.all([
+    loadActiveSessions(),
+    loadCreditLedgerAndBilling(),
+    loadHubSpotAndAgencySettings(),
+  ]);
 }
 
 document.getElementById("profile-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    const updated = await fetchJson("/api/v1/auth/me", {
+    const updated = await fetchJson("/api/v1/saas/auth/me", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         full_name: document.getElementById("prof-name").value.trim(),
-        company_name: document.getElementById("prof-company").value.trim() || null,
+        tenant_name: document.getElementById("prof-company").value.trim() || null,
       }),
     });
     currentUser = updated;
     updateHeaderProfileTooltip(updated.full_name);
+    updateSaasHeaderUI();
     renderProfileAccountMeta();
-    showToast("Profil gespeichert.");
+    showToast("Profil & Mandant gespeichert.");
   } catch (err) {
     showToast(`Profil-Fehler: ${err.message}`, "error");
   }
@@ -522,22 +606,21 @@ document.getElementById("profile-form").addEventListener("submit", async (e) => 
 
 document.getElementById("email-change-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const newEmail = document.getElementById("email-new").value.trim();
-  const currentPassword = document.getElementById("email-current-pwd").value;
   const btn = document.getElementById("btn-change-email");
   btn.disabled = true;
   try {
-    const updated = await fetchJson("/api/v1/auth/change-email", {
+    const updated = await fetchJson("/api/v1/saas/auth/change-email", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        new_email: newEmail,
-        current_password: currentPassword,
+        new_email: document.getElementById("email-new").value.trim(),
+        current_password: document.getElementById("email-current-pwd").value,
       }),
     });
     currentUser = updated;
     document.getElementById("prof-email").value = updated.email;
     document.getElementById("email-change-form").reset();
+    updateSaasHeaderUI();
     renderProfileAccountMeta();
     showToast(`E-Mail-Adresse auf ${updated.email} geändert.`);
   } catch (err) {
@@ -561,27 +644,12 @@ document.getElementById("password-change-form").addEventListener("submit", async
   const btn = document.getElementById("btn-change-password");
   btn.disabled = true;
   try {
-    const res = await fetchJson("/api/v1/auth/change-password", {
+    const res = await fetchJson("/api/v1/saas/auth/change-password", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        current_password: currentPassword,
-        new_password: newPassword,
-      }),
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
     });
     document.getElementById("password-change-form").reset();
-    const meter = document.getElementById("change-pwd-meter");
-    if (meter) {
-      meter.removeAttribute("data-level");
-      const lbl = meter.querySelector(".pwd-meter-label");
-      if (lbl) lbl.textContent = "Mindestens 8 Zeichen, kein häufiges Standardpasswort";
-    }
-    try {
-      currentUser = await fetchJson("/api/v1/auth/me");
-      renderProfileAccountMeta();
-    } catch (_err) {
-      // Ignore refresh error
-    }
     await loadActiveSessions();
     showToast(res.message || "Passwort erfolgreich geändert.");
   } catch (err) {
@@ -594,10 +662,9 @@ document.getElementById("password-change-form").addEventListener("submit", async
 document.getElementById("sessions-list").addEventListener("click", async (e) => {
   const revokeBtn = e.target.closest(".btn-session-revoke");
   if (!revokeBtn) return;
-  const sessionId = revokeBtn.dataset.sessionId;
   revokeBtn.disabled = true;
   try {
-    await fetchJson(`/api/v1/auth/sessions/${sessionId}`, { method: "DELETE" });
+    await fetchJson(`/api/v1/saas/auth/sessions/${revokeBtn.dataset.sessionId}`, { method: "DELETE" });
     showToast("Sitzung abgemeldet.");
     await loadActiveSessions();
   } catch (err) {
@@ -610,7 +677,7 @@ document.getElementById("btn-revoke-other-sessions").addEventListener("click", a
   const btn = document.getElementById("btn-revoke-other-sessions");
   btn.disabled = true;
   try {
-    const res = await fetchJson("/api/v1/auth/sessions/revoke-others", { method: "POST" });
+    const res = await fetchJson("/api/v1/saas/auth/sessions/revoke-others", { method: "POST" });
     showToast(res.message || "Andere Geräte abgemeldet.");
     await loadActiveSessions();
   } catch (err) {
@@ -624,17 +691,15 @@ document.getElementById("delete-account-form").addEventListener("submit", async 
   const currentPassword = document.getElementById("delete-account-pwd").value;
   const ok = await confirmAction({
     title: "Konto wirklich dauerhaft löschen?",
-    message:
-      "Dein Benutzerkonto, alle aktiven Sitzungen sowie deine gespeicherten App-Zugangsdaten werden unwiderruflich gelöscht.",
+    message: "Dein Benutzerkonto bzw. Mandant wird unwiderruflich gelöscht.",
     confirmLabel: "Konto endgültig löschen",
     danger: true,
   });
   if (!ok) return;
-
   const btn = document.getElementById("btn-delete-account");
   btn.disabled = true;
   try {
-    await fetchJson("/api/v1/auth/delete-account", {
+    await fetchJson("/api/v1/saas/auth/delete-account", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ current_password: currentPassword }),
@@ -649,67 +714,351 @@ document.getElementById("delete-account-form").addEventListener("submit", async 
   }
 });
 
-document.getElementById("integrations-list").addEventListener("click", async (e) => {
-  const connectBtn = e.target.closest(".btn-int-connect");
-  if (connectBtn) {
-    const provider = connectBtn.dataset.provider;
-    const input = document.querySelector(`.int-token-input[data-provider="${provider}"]`);
-    const loginInput = document.querySelector(`.int-login-input[data-provider="${provider}"]`);
-    const token = input ? input.value.trim() : "";
-    const login = loginInput ? loginInput.value.trim() : null;
-    if (!token) {
-      showToast("Bitte zuerst ein Token / Passwort eingeben.", "error");
-      return;
-    }
-    if (loginInput && !login) {
-      showToast("Bitte auch den Login (E-Mail) eingeben.", "error");
-      return;
-    }
+// Stripe Checkout & Billing Portal
+async function startStripeCheckout(payload) {
+  try {
+    const baseUrl = `${window.location.origin}/dashboard`;
+    const res = await fetchJson("/api/v1/saas/billing/checkout-session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...payload,
+        success_url: `${baseUrl}?billing=success`,
+        cancel_url: `${baseUrl}?billing=cancel`,
+      }),
+    });
+    window.location.href = res.checkout_url;
+  } catch (err) {
+    showToast(`Stripe Checkout nicht verfügbar: ${err.message}`, "error");
+  }
+}
+
+document.getElementById("btn-stripe-upgrade-pro")?.addEventListener("click", () =>
+  startStripeCheckout({ checkout_kind: "subscription", target_plan: "pro" })
+);
+document.getElementById("btn-stripe-upgrade-agency")?.addEventListener("click", () =>
+  startStripeCheckout({ checkout_kind: "subscription", target_plan: "agency" })
+);
+document.getElementById("btn-stripe-topup-100")?.addEventListener("click", () =>
+  startStripeCheckout({ checkout_kind: "topup", credits_amount: 100 })
+);
+document.getElementById("btn-stripe-portal")?.addEventListener("click", async () => {
+  try {
+    const res = await fetchJson("/api/v1/saas/billing/portal-session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ return_url: `${window.location.origin}/dashboard` }),
+    });
+    window.location.href = res.portal_url;
+  } catch (err) {
+    showToast(`Stripe Kundenportal: ${err.message}`, "error");
+  }
+});
+
+// HubSpot, Team, API-Keys & Webhooks
+document.getElementById("hubspot-connect-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const token = document.getElementById("hubspot-token-input").value.trim();
+  if (!token) {
+    showToast("Bitte einen HubSpot Private App Token eingeben.", "error");
+    return;
+  }
+  try {
+    await fetchJson("/api/v1/saas/integrations/hubspot", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ access_token: token }),
+    });
+    document.getElementById("hubspot-token-input").value = "";
+    showToast("HubSpot verschlüsselt verbunden.");
+    await loadHubSpotAndAgencySettings();
+    await loadActiveCrmOptions();
+  } catch (err) {
+    showToast(`HubSpot-Verbindung fehlgeschlagen: ${err.message}`, "error");
+  }
+});
+
+document.getElementById("btn-hubspot-disconnect")?.addEventListener("click", async () => {
+  const ok = await confirmAction({
+    title: "HubSpot trennen?",
+    message: "Das verschlüsselte HubSpot-Token dieses Mandanten wird entfernt.",
+    confirmLabel: "Trennen",
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await fetchJson("/api/v1/saas/integrations/hubspot", { method: "DELETE" });
+    showToast("HubSpot getrennt.");
+    await loadHubSpotAndAgencySettings();
+    await loadActiveCrmOptions();
+  } catch (err) {
+    showToast(`Trennen fehlgeschlagen: ${err.message}`, "error");
+  }
+});
+
+document.getElementById("team-invite-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await fetchJson("/api/v1/saas/team/members", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        full_name: document.getElementById("team-name").value.trim(),
+        email: document.getElementById("team-email").value.trim(),
+        password: document.getElementById("team-password").value,
+        role: document.getElementById("team-role").value,
+      }),
+    });
+    document.getElementById("team-invite-form").reset();
+    showToast("Team-Mitglied angelegt.");
+    await loadHubSpotAndAgencySettings();
+  } catch (err) {
+    showToast(`Team-Fehler: ${err.message}`, "error");
+  }
+});
+
+document.getElementById("team-members-list")?.addEventListener("click", async (e) => {
+  const btn = e.target.closest(".btn-remove-member");
+  if (!btn) return;
+  const ok = await confirmAction({
+    title: "Team-Mitglied entfernen?",
+    message: "Der Benutzerzugang wird aus deinem Mandanten entfernt.",
+    confirmLabel: "Entfernen",
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await fetchJson(`/api/v1/saas/team/members/${btn.dataset.memberId}`, { method: "DELETE" });
+    showToast("Team-Mitglied entfernt.");
+    await loadHubSpotAndAgencySettings();
+  } catch (err) {
+    showToast(`Fehler: ${err.message}`, "error");
+  }
+});
+
+document.getElementById("apikey-create-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const res = await fetchJson("/api/v1/saas/api-keys", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: document.getElementById("apikey-name").value.trim() }),
+    });
+    document.getElementById("apikey-name").value = "";
+    const box = document.getElementById("apikey-secret-reveal");
+    box.style.display = "block";
+    box.innerHTML = `<strong>Einmalig angezeigter API-Key:</strong> <code>${escapeHtml(res.plaintext_key)}</code>`;
+    await loadHubSpotAndAgencySettings();
+  } catch (err) {
+    showToast(`API-Key Fehler: ${err.message}`, "error");
+  }
+});
+
+document.getElementById("apikeys-list")?.addEventListener("click", async (e) => {
+  const btn = e.target.closest(".btn-revoke-apikey");
+  if (!btn) return;
+  try {
+    await fetchJson(`/api/v1/saas/api-keys/${btn.dataset.keyId}`, { method: "DELETE" });
+    showToast("API-Key widerrufen.");
+    await loadHubSpotAndAgencySettings();
+  } catch (err) {
+    showToast(`Fehler: ${err.message}`, "error");
+  }
+});
+
+document.getElementById("webhook-create-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const res = await fetchJson("/api/v1/saas/webhooks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        target_url: document.getElementById("webhook-url").value.trim(),
+        events: ["lead.unlocked", "lead.hubspot_synced"],
+      }),
+    });
+    document.getElementById("webhook-url").value = "";
+    const box = document.getElementById("webhook-secret-reveal");
+    box.style.display = "block";
+    box.innerHTML = `<strong>HMAC Signing-Secret (einmalig sichtbar):</strong> <code>${escapeHtml(res.signing_secret)}</code>`;
+    await loadHubSpotAndAgencySettings();
+  } catch (err) {
+    showToast(`Webhook-Fehler: ${err.message}`, "error");
+  }
+});
+
+document.getElementById("webhooks-list")?.addEventListener("click", async (e) => {
+  const btn = e.target.closest(".btn-delete-webhook");
+  if (!btn) return;
+  try {
+    await fetchJson(`/api/v1/saas/webhooks/${btn.dataset.webhookId}`, { method: "DELETE" });
+    showToast("Webhook gelöscht.");
+    await loadHubSpotAndAgencySettings();
+  } catch (err) {
+    showToast(`Fehler: ${err.message}`, "error");
+  }
+});
+
+// ============================================================================
+// System-Admin-Konsole (Mandanten, Pläne, Credits, DSGVO & Queue)
+// ============================================================================
+
+async function loadAdminConsole() {
+  if (!isSystemAdmin()) return;
+  await Promise.all([loadAdminTenants(), loadQueueStatus()]);
+}
+
+async function loadAdminTenants() {
+  if (!isSystemAdmin()) return;
+  const tbody = document.getElementById("admin-tenants-tbody");
+  if (!tbody) return;
+  try {
+    const tenants = await fetchJson("/api/v1/saas/admin/tenants");
+    tbody.innerHTML = tenants
+      .map(
+        (t) => `
+          <tr data-tenant-id="${escapeHtml(t.tenant_id)}">
+            <td>
+              <strong>${escapeHtml(t.tenant_name)}</strong>
+              ${t.is_system_admin ? '<span class="badge tier-A">ADMIN</span>' : ""}
+              <div class="muted" style="font-size:0.74rem;"><code>${escapeHtml(String(t.tenant_id).slice(0, 8))}…</code></div>
+            </td>
+            <td>${escapeHtml(t.owner_email || "–")}</td>
+            <td><span class="badge tier-${t.plan_tier === "agency" ? "A" : t.plan_tier === "pro" ? "B" : "D"}">${escapeHtml(t.plan_tier.toUpperCase())}</span></td>
+            <td><strong>${t.credit_balance}</strong></td>
+            <td>${t.daily_live_search_limit}</td>
+            <td>${t.users_count} Seats · ${t.unlocked_shops_count} Unlocks</td>
+            <td>
+              <div style="display:flex;gap:4px;align-items:center;">
+                <select class="admin-plan-select" style="padding:4px 6px;font-size:0.8rem;">
+                  <option value="free" ${t.plan_tier === "free" ? "selected" : ""}>free</option>
+                  <option value="pro" ${t.plan_tier === "pro" ? "selected" : ""}>pro</option>
+                  <option value="agency" ${t.plan_tier === "agency" ? "selected" : ""}>agency</option>
+                </select>
+                <button type="button" class="btn btn-secondary btn-sm btn-admin-set-plan" data-tenant-id="${escapeHtml(t.tenant_id)}">Setzen</button>
+              </div>
+            </td>
+            <td>
+              <div style="display:flex;gap:4px;align-items:center;">
+                <input type="number" class="admin-credit-input" value="100" step="10" style="width:74px;padding:4px 6px;font-size:0.8rem;" />
+                <button type="button" class="btn btn-primary btn-sm btn-admin-grant-credits" data-tenant-id="${escapeHtml(t.tenant_id)}">Buchen</button>
+              </div>
+            </td>
+          </tr>
+        `
+      )
+      .join("");
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="8" class="muted">Fehler: ${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+document.getElementById("btn-admin-reload-tenants")?.addEventListener("click", loadAdminTenants);
+
+document.getElementById("admin-tenants-tbody")?.addEventListener("click", async (e) => {
+  const planBtn = e.target.closest(".btn-admin-set-plan");
+  if (planBtn) {
+    const row = planBtn.closest("tr");
+    const planTier = row.querySelector(".admin-plan-select").value;
     try {
-      await fetchJson(`/api/v1/integrations/${provider}`, {
-        method: "PUT",
+      await fetchJson(`/api/v1/saas/admin/tenants/${planBtn.dataset.tenantId}/plan`, {
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ login, access_token: token }),
+        body: JSON.stringify({ plan_tier: planTier }),
       });
-      showToast(`${provider} erfolgreich verbunden.`);
-      await loadProfileAndIntegrations();
-      await loadActiveCrmOptions();
-      await loadPipelineWorkflowStatus();
+      showToast(`Plan auf '${planTier}' aktualisiert.`);
+      if (currentUser && String(currentUser.tenant_id) === planBtn.dataset.tenantId) {
+        currentUser = await fetchJson("/api/v1/saas/auth/me");
+        updateSaasHeaderUI();
+      }
+      await loadAdminTenants();
     } catch (err) {
-      showToast(`Verbindung fehlgeschlagen: ${err.message}`, "error");
+      showToast(`Plan-Update fehlgeschlagen: ${err.message}`, "error");
     }
     return;
   }
 
-  const discBtn = e.target.closest(".btn-int-disconnect");
-  if (discBtn) {
-    const provider = discBtn.dataset.provider;
-    const ok = await confirmAction({
-      title: "Integration trennen?",
-      message: `Möchtest du die Verbindung zu „${provider}“ wirklich trennen? Gespeicherte Zugangsdaten werden entfernt.`,
-      confirmLabel: "Verbindung trennen",
-      danger: true,
-    });
-    if (!ok) return;
+  const credBtn = e.target.closest(".btn-admin-grant-credits");
+  if (credBtn) {
+    const row = credBtn.closest("tr");
+    const amount = Number(row.querySelector(".admin-credit-input").value || 0);
+    if (!amount) return;
     try {
-      await fetch(`/api/v1/integrations/${provider}`, { method: "DELETE" });
-      showToast(`${provider} getrennt.`);
-      await loadProfileAndIntegrations();
-      await loadActiveCrmOptions();
+      const res = await fetchJson(`/api/v1/saas/admin/tenants/${credBtn.dataset.tenantId}/credits`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount,
+          reason: amount > 0 ? "manual_grant" : "admin_adjustment",
+          note: "Manuelle Buchung über Admin-Konsole",
+        }),
+      });
+      showToast(`Credits gebucht (${amount >= 0 ? `+${amount}` : amount}) · Neuer Saldo: ${res.new_balance}.`);
+      if (currentUser && String(currentUser.tenant_id) === credBtn.dataset.tenantId) {
+        currentUser.credit_balance = res.new_balance;
+        updateSaasHeaderUI();
+      }
+      await loadAdminTenants();
     } catch (err) {
-      showToast(`Trennen fehlgeschlagen: ${err.message}`, "error");
+      showToast(`Credit-Buchung fehlgeschlagen: ${err.message}`, "error");
     }
   }
 });
 
-// Navigation & Presets
+document.getElementById("admin-gdpr-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = document.getElementById("gdpr-optout-email").value.trim() || null;
+  const domain = document.getElementById("gdpr-optout-domain").value.trim() || null;
+  if (!email && !domain) {
+    showToast("Bitte eine E-Mail oder Domain für den DSGVO-Widerspruch angeben.", "error");
+    return;
+  }
+  try {
+    const res = await fetchJson("/api/v1/saas/gdpr/opt-out", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, domain }),
+    });
+    document.getElementById("admin-gdpr-form").reset();
+    showToast(`${res.message} (${res.opted_out_contacts} Kontakte gesperrt).`);
+    await refreshAll();
+  } catch (err) {
+    showToast(`DSGVO-Sperre fehlgeschlagen: ${err.message}`, "error");
+  }
+});
+
+document.getElementById("btn-admin-quick-crawl")?.addEventListener("click", async () => {
+  try {
+    const res = await fetchJson("/api/v1/saas/admin/pipeline/enqueue-unanalyzed?limit=50&max_subpages=3", {
+      method: "POST",
+    });
+    showToast(`${res.enqueued_count} unanalysierte Shops in die Crawler-Queue eingereiht.`);
+    await loadQueueStatus();
+  } catch (err) {
+    showToast(`Fehler: ${err.message}`, "error");
+  }
+});
+
+document.getElementById("btn-admin-quick-rescore")?.addEventListener("click", async () => {
+  try {
+    const res = await fetchJson("/api/v1/saas/shops/score-all", { method: "POST" });
+    showToast(`${res.rescored_count} Shops neu bewertet.`);
+    await refreshAll();
+  } catch (err) {
+    showToast(`Fehler: ${err.message}`, "error");
+  }
+});
+
+document.getElementById("btn-admin-quick-stop")?.addEventListener("click", cancelAllPipelineJobs);
+
+// Navigation & Campaign Presets
 document.querySelectorAll(".nav-tab").forEach((btn) => {
   btn.addEventListener("click", () => switchTab(btn.dataset.tab));
 });
 document.getElementById("btn-banner-to-leads").addEventListener("click", () => switchTab("leads"));
 document.getElementById("btn-refresh").addEventListener("click", refreshAll);
 
-document.getElementById("category-chips").addEventListener("click", (e) => {
+document.getElementById("category-chips")?.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-cat]");
   if (!btn) return;
   const cat = btn.dataset.cat;
@@ -719,7 +1068,7 @@ document.getElementById("category-chips").addEventListener("click", (e) => {
   refreshCampaignPreview();
 });
 
-document.getElementById("intent-chips").addEventListener("click", (e) => {
+document.getElementById("intent-chips")?.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-intent]");
   if (!btn) return;
   const intent = btn.dataset.intent;
@@ -729,7 +1078,7 @@ document.getElementById("intent-chips").addEventListener("click", (e) => {
   refreshCampaignPreview();
 });
 
-document.getElementById("preset-d2c").addEventListener("click", () => {
+document.getElementById("preset-d2c")?.addEventListener("click", () => {
   selectedCategories.clear();
   PRESET_CATEGORIES.slice(0, 10).forEach((c) => selectedCategories.add(c));
   document.getElementById("campaign-regions").value = "";
@@ -738,17 +1087,17 @@ document.getElementById("preset-d2c").addEventListener("click", () => {
   refreshCampaignPreview();
 });
 
-document.getElementById("preset-de").addEventListener("click", () => {
+document.getElementById("preset-de")?.addEventListener("click", () => {
   document.getElementById("campaign-regions").value = "";
   refreshCampaignPreview();
 });
 
-document.getElementById("preset-corridor").addEventListener("click", () => {
+document.getElementById("preset-corridor")?.addEventListener("click", () => {
   document.getElementById("campaign-regions").value = "Speyer, Mannheim, Heidelberg, Karlsruhe, Frankfurt";
   refreshCampaignPreview();
 });
 
-document.getElementById("preset-clear").addEventListener("click", () => {
+document.getElementById("preset-clear")?.addEventListener("click", () => {
   selectedCategories.clear();
   document.getElementById("custom-categories").value = "";
   document.getElementById("campaign-regions").value = "";
@@ -757,28 +1106,28 @@ document.getElementById("preset-clear").addEventListener("click", () => {
 });
 
 ["custom-categories", "campaign-regions"].forEach((id) => {
-  document.getElementById(id).addEventListener("input", () => {
+  document.getElementById(id)?.addEventListener("input", () => {
     clearTimeout(window.__prevTimer);
     window.__prevTimer = setTimeout(refreshCampaignPreview, 250);
   });
 });
 
 ["campaign-depth", "campaign-provider", "campaign-skip-existing", "campaign-auto-enrich"].forEach((id) => {
-  document.getElementById(id).addEventListener("change", refreshCampaignPreview);
+  document.getElementById(id)?.addEventListener("change", refreshCampaignPreview);
 });
 
-document.getElementById("btn-launch-campaign").addEventListener("click", async () => {
+document.getElementById("btn-launch-campaign")?.addEventListener("click", async () => {
   const payload = buildCampaignPayload();
   const btn = document.getElementById("btn-launch-campaign");
   btn.disabled = true;
   try {
-    const res = await fetchJson("/api/v1/discovery/campaigns/launch", {
+    const res = await fetchJson("/api/v1/saas/admin/campaigns/launch", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
     showToast(
-      `Kampagne gestartet: ${res.queries_enqueued} Suchanfragen eingereiht (${res.already_run_skipped} bereits erledigt übersprungen, ~${res.queries_enqueued * res.depth} Treffer erwartet).`,
+      `Kampagne gestartet: ${res.queries_enqueued} Suchanfragen eingereiht (${res.already_run_skipped} im 30d-Cache übersprungen).`,
       "success"
     );
     await loadQueueStatus();

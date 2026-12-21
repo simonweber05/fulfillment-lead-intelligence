@@ -95,6 +95,10 @@ class IcpProfileConfig(BaseModel):
     )
     min_monthly_revenue_eur: float = Field(default=1000.0, ge=0.0)
     target_monthly_revenue_eur: float = Field(default=2500.0, gt=0.0)
+    working_days_per_month: int = Field(default=22, ge=1, le=31)
+    pick_pack_fee_eur: float = Field(default=2.50, ge=0.0)
+    monthly_storage_fee_eur: float = Field(default=30.00, ge=0.0)
+    monthly_base_fee_eur: float = Field(default=0.00, ge=0.0)
     target_parcel_volume_ranges: list[str] = Field(
         default_factory=lambda: ["10-25", "25-50", "50-100"]
     )

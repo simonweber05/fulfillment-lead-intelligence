@@ -12,7 +12,14 @@ from app.dtos.saas import (
 MASK_PLACEHOLDER = "***"
 
 
-def should_unmask_contacts(*, plan_tier: str, is_unlocked: bool) -> bool:
+def should_unmask_contacts(
+    *,
+    plan_tier: str,
+    is_unlocked: bool,
+    is_system_admin: bool = False,
+) -> bool:
+    if is_system_admin:
+        return True
     return plan_tier in ("pro", "agency") and bool(is_unlocked)
 
 
@@ -48,31 +55,92 @@ def serialize_contact(
     )
 
 
+def _sanitize_masked_breakdown(
+    breakdown: dict,
+    contacts: list[GlobalContact],
+) -> dict:
+    if not breakdown:
+        return {}
+    sensitive_tokens: list[str] = []
+    for c in contacts:
+        for val in (c.full_name, c.email, c.phone, c.linkedin_url):
+            if val and val.strip():
+                sensitive_tokens.append(val.strip())
+        if c.full_name:
+            for part in c.full_name.split():
+                if len(part.strip()) >= 3:
+                    sensitive_tokens.append(part.strip())
+
+    # Längere Tokens zuerst ersetzen, damit vollständige Namen vor Einzelwörtern maskiert werden
+    ordered_tokens = sorted(set(sensitive_tokens), key=len, reverse=True)
+    cleaned = dict(breakdown)
+    raw_reasons = cleaned.get("reasons")
+    if isinstance(raw_reasons, list) and ordered_tokens:
+        masked_reasons = []
+        for item in raw_reasons:
+            if isinstance(item, dict) and isinstance(item.get("reason"), str):
+                r_copy = dict(item)
+                txt = r_copy["reason"]
+                for tok in ordered_tokens:
+                    txt = txt.replace(tok, MASK_PLACEHOLDER)
+                r_copy["reason"] = txt
+                masked_reasons.append(r_copy)
+            else:
+                masked_reasons.append(item)
+        cleaned["reasons"] = masked_reasons
+    return cleaned
+
+
 def serialize_shop_for_tenant(
     shop: GlobalShop,
     *,
     active_contacts: list[GlobalContact],
     profile: TenantShopProfile | None,
     plan_tier: str,
+    is_system_admin: bool = False,
+    computed_icp_score: object | None = None,
+    computed_icp_breakdown: dict | None = None,
 ) -> SaasShopRead:
     # Defense-in-depth: filtert widersprochene Kontakte zusätzlich zur SQL-WHERE-Klausel heraus
     safe_contacts = [c for c in active_contacts if not c.is_opted_out]
-    is_unlocked = bool(profile is not None and profile.is_unlocked)
-    unmasked = should_unmask_contacts(plan_tier=plan_tier, is_unlocked=is_unlocked)
+    is_unlocked = bool(is_system_admin or (profile is not None and profile.is_unlocked))
+    unmasked = should_unmask_contacts(
+        plan_tier=plan_tier,
+        is_unlocked=is_unlocked,
+        is_system_admin=is_system_admin,
+    )
 
     sanitized_signals = dict(shop.fulfillment_signals or {})
-    if not unmasked and "contact_phones" in sanitized_signals:
-        raw_phones = sanitized_signals.get("contact_phones") or []
-        sanitized_signals["contact_phones"] = [
-            MASK_PLACEHOLDER for _ in raw_phones if _
-        ]
+    if not unmasked:
+        for list_key in ("contact_phones", "contact_emails", "decision_makers"):
+            if list_key in sanitized_signals:
+                raw_vals = sanitized_signals.get(list_key) or []
+                sanitized_signals[list_key] = [
+                    MASK_PLACEHOLDER for _ in raw_vals if _
+                ]
+
+    effective_score = (
+        profile.icp_score
+        if (profile is not None and profile.icp_score is not None)
+        else computed_icp_score
+    )
+    effective_breakdown = (
+        dict(profile.icp_breakdown)
+        if (profile is not None and profile.icp_breakdown)
+        else dict(computed_icp_breakdown or {})
+    )
+    if not unmasked:
+        effective_breakdown = _sanitize_masked_breakdown(
+            effective_breakdown,
+            safe_contacts,
+        )
 
     overlay = (
         SaasShopOverlayRead(
             profile_id=profile.id,
-            icp_score=profile.icp_score,
-            icp_breakdown=dict(profile.icp_breakdown or {}),
-            is_unlocked=profile.is_unlocked,
+            icp_score=effective_score,  # type: ignore[arg-type]
+            icp_breakdown=effective_breakdown,
+            is_unlocked=bool(profile.is_unlocked or is_system_admin),
             unlocked_at=profile.unlocked_at,
             is_blacklisted=profile.is_blacklisted,
             notes=profile.notes,
@@ -81,7 +149,11 @@ def serialize_shop_for_tenant(
             hubspot_synced_at=profile.hubspot_synced_at,
         )
         if profile is not None
-        else SaasShopOverlayRead()
+        else SaasShopOverlayRead(
+            icp_score=effective_score,  # type: ignore[arg-type]
+            icp_breakdown=effective_breakdown,
+            is_unlocked=bool(is_system_admin),
+        )
     )
 
     return SaasShopRead(

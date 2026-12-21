@@ -24,8 +24,7 @@ from app.discovery.traffic_estimation import (
 from app.saas.domain_utils import DEFAULT_CACHE_TTL_DAYS, is_timestamp_fresh
 from app.saas.scoring_service import (
     PlanFeatureForbiddenError,
-    evaluate_shop_for_tenant_weights,
-    serialize_icp_breakdown,
+    evaluate_shop_and_breakdown_for_tenant,
 )
 from app.workers.queue import RedisJobQueue
 
@@ -222,7 +221,7 @@ class CreditLedgerService:
             if tenant is None:
                 raise LookupError(f"Tenant {tenant_id} nicht gefunden.")
 
-            if tenant.plan_tier == "free":
+            if tenant.plan_tier == "free" and not tenant.is_system_admin:
                 self._db.rollback()
                 raise PlanFeatureForbiddenError(
                     "Das Freischalten von Shops erfordert mindestens den Pro-Plan."
@@ -287,18 +286,19 @@ class CreditLedgerService:
                     "Für diesen Shop liegt ein DSGVO-Widerspruch aller Kontakte vor; es wurden keine Credits abgezogen."
                 )
 
-            # 4. Guthabenprüfung unter aktivem Tenant-Lock
-            if tenant.credit_balance < credit_cost:
+            # 4. Guthabenprüfung unter aktivem Tenant-Lock (System-Admin hat kostenfreien Vollzugriff)
+            effective_cost = 0 if tenant.is_system_admin else credit_cost
+            if effective_cost > 0 and tenant.credit_balance < effective_cost:
                 available = tenant.credit_balance
                 self._db.rollback()
                 raise InsufficientCreditsError(
                     available=available,
-                    required=credit_cost,
+                    required=effective_cost,
                 )
 
             # 5. Profil anlegen/aktualisieren (inkl. initialem Mandanten-ICP-Score falls noch leer)
             if profile is None:
-                score_res = evaluate_shop_for_tenant_weights(
+                score_res, breakdown = evaluate_shop_and_breakdown_for_tenant(
                     shop=shop,
                     active_contacts=active_contacts,
                     icp_weights=tenant.icp_weights,
@@ -308,7 +308,7 @@ class CreditLedgerService:
                     tenant_id=tenant_id,
                     shop_id=shop_id,
                     icp_score=score_res.total_score,
-                    icp_breakdown=serialize_icp_breakdown(score_res),
+                    icp_breakdown=breakdown,
                     is_unlocked=True,
                     unlocked_at=now,
                     is_blacklisted=False,
@@ -319,29 +319,30 @@ class CreditLedgerService:
                 self._db.flush()
             else:
                 if profile.icp_score is None:
-                    score_res = evaluate_shop_for_tenant_weights(
+                    score_res, breakdown = evaluate_shop_and_breakdown_for_tenant(
                         shop=shop,
                         active_contacts=active_contacts,
                         icp_weights=tenant.icp_weights,
                         is_blacklisted=False,
                     )
                     profile.icp_score = score_res.total_score
-                    profile.icp_breakdown = serialize_icp_breakdown(score_res)
+                    profile.icp_breakdown = breakdown
                 profile.is_unlocked = True
                 profile.unlocked_at = now
                 profile.updated_at = now
 
             # 6. Unveränderlicher Ledger-Eintrag (DB-Trigger zieht credit_balance atomar ab)
-            self._db.add(
-                CreditLedgerEntry(
-                    tenant_id=tenant_id,
-                    amount=-credit_cost,
-                    reason="unlock_shop",
-                    reference_shop_id=shop_id,
-                    created_by_user_id=user_id,
-                    created_at=now,
+            if effective_cost > 0:
+                self._db.add(
+                    CreditLedgerEntry(
+                        tenant_id=tenant_id,
+                        amount=-effective_cost,
+                        reason="unlock_shop",
+                        reference_shop_id=shop_id,
+                        created_by_user_id=user_id,
+                        created_at=now,
+                    )
                 )
-            )
 
             needs_traffic = trigger_traffic_enrichment and (
                 shop.traffic_estimate is None
@@ -378,7 +379,7 @@ class CreditLedgerService:
             shop_id=shop_id,
             profile_id=prof_id,
             already_unlocked=False,
-            credits_charged=credit_cost,
+            credits_charged=effective_cost,
             remaining_credits=remaining,
             traffic_enrichment_triggered=traffic_triggered,
         )

@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from fastapi import APIRouter
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 router = APIRouter(tags=["web"])
 
@@ -23,6 +23,11 @@ def build_dashboard_html() -> str:
     return template.replace("/* __FLI_STYLES__ */", css_bundle).replace(
         "/* __FLI_SCRIPTS__ */", js_bundle
     )
+
+
+@router.get("/", include_in_schema=False)
+def redirect_root_to_dashboard() -> RedirectResponse:
+    return RedirectResponse(url="/dashboard", status_code=302)
 
 
 @router.get("/dashboard", response_class=HTMLResponse, include_in_schema=False)

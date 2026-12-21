@@ -2038,3 +2038,86 @@ tbody tr:hover { background: #f8fafc; }
   padding-top: 14px;
   border-top: 1px solid var(--border);
 }
+
+
+/* --- SaaS Multi-Tenant & System-Admin Extensions --- */
+.header-saas-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.saas-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+
+.saas-pill-admin {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: #10b981;
+  color: #6ee7b7;
+}
+
+.saas-pill-plan {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: #3b82f6;
+  color: #93c5fd;
+  text-transform: uppercase;
+}
+
+.saas-pill-credits {
+  cursor: pointer;
+  background: rgba(245, 158, 11, 0.18);
+  border-color: #f59e0b;
+  color: #fde68a;
+}
+
+.contact-chip.masked {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border: 1px dashed currentColor;
+}
+
+.unlock-callout {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: var(--primary-soft);
+  border: 1px solid var(--primary);
+  margin-bottom: 10px;
+}
+
+.saas-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.secret-reveal-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 0.82rem;
+  word-break: break-all;
+}
+
+.admin-only-hidden {
+  display: none !important;
+}

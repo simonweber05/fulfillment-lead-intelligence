@@ -33,7 +33,8 @@ const EVIDENCE_TYPE_LABELS = {
   unknown: "Unbekannt",
 };
 
-let activeIcpProfileCache = null;
+let activeIcpConfigCache = null;
+let tenantListsCache = [];
 
 function formatEur(val) {
   if (val === null || val === undefined || val === "") return "–";
@@ -85,6 +86,21 @@ let pollTimer = null;
 let currentTab = "leads";
 const selectedOrderBrackets = new Set(["500_1500", "1500_4000"]);
 let currentUser = null;
+
+function isSystemAdmin() {
+  return Boolean(currentUser && currentUser.is_system_admin);
+}
+
+function hasProOrAbove() {
+  return (
+    isSystemAdmin() ||
+    Boolean(currentUser && (currentUser.plan_tier === "pro" || currentUser.plan_tier === "agency"))
+  );
+}
+
+function hasAgencyOrAdmin() {
+  return isSystemAdmin() || Boolean(currentUser && currentUser.plan_tier === "agency");
+}
 
 function escapeHtml(value) {
   if (value === null || value === undefined) return "";
@@ -168,6 +184,58 @@ async function fetchJson(url, options = {}) {
   return data;
 }
 
+function updateSaasHeaderUI() {
+  if (!currentUser) return;
+  const admin = isSystemAdmin();
+  const sub = document.getElementById("header-tenant-subtitle");
+  if (sub) {
+    sub.textContent = `${currentUser.tenant_name} · ${currentUser.email}`;
+  }
+
+  document.getElementById("header-admin-pill")?.classList.toggle("admin-only-hidden", !admin);
+  document.getElementById("tab-btn-admin")?.classList.toggle("admin-only-hidden", !admin);
+  document.getElementById("admin-pipeline-container")?.classList.toggle("admin-only-hidden", !admin);
+
+  const planPill = document.getElementById("header-plan-pill");
+  if (planPill) {
+    planPill.textContent = String(currentUser.plan_tier || "free").toUpperCase();
+  }
+
+  const credPill = document.getElementById("header-credits-pill");
+  if (credPill) {
+    credPill.textContent = admin
+      ? `Credits: ∞ (${currentUser.credit_balance})`
+      : `Credits: ${currentUser.credit_balance}`;
+  }
+
+  const livePill = document.getElementById("header-live-quota-pill");
+  if (livePill) {
+    livePill.textContent = admin
+      ? "Live 24h: ∞"
+      : `Live 24h: ${currentUser.remaining_live_searches_24h}/${currentUser.daily_live_search_limit}`;
+  }
+
+  const delPanel = document.getElementById("danger-delete-account-panel");
+  if (delPanel) {
+    delPanel.style.display = admin ? "none" : "block";
+  }
+
+  const bulkUnlockBtn = document.getElementById("btn-bulk-unlock");
+  if (bulkUnlockBtn) {
+    bulkUnlockBtn.style.display = admin ? "none" : "inline-flex";
+  }
+
+  const agencyAllowed = hasAgencyOrAdmin();
+  ["agency-team-panel", "agency-apikeys-panel"].forEach((pid) => {
+    const el = document.getElementById(pid);
+    if (el) el.style.opacity = agencyAllowed ? "1" : "0.65";
+  });
+}
+
+document.getElementById("header-credits-pill")?.addEventListener("click", () => {
+  switchTab("profile");
+});
+
 function updateBannerToLeadsVisibility() {
   const btn = document.getElementById("btn-banner-to-leads");
   if (btn) {
@@ -176,6 +244,9 @@ function updateBannerToLeadsVisibility() {
 }
 
 function switchTab(tabName) {
+  if (tabName === "admin" && !isSystemAdmin()) {
+    tabName = "leads";
+  }
   currentTab = tabName;
   document.querySelectorAll(".nav-tab").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
@@ -187,18 +258,24 @@ function switchTab(tabName) {
   document.getElementById("view-leads").classList.toggle("active", tabName === "leads");
   document.getElementById("view-discovery").classList.toggle("active", tabName === "discovery");
   document.getElementById("view-profile").classList.toggle("active", tabName === "profile");
+  document.getElementById("view-admin")?.classList.toggle("active", tabName === "admin");
   updateBannerToLeadsVisibility();
+
   if (tabName === "discovery") {
     loadOverview();
-    loadPipelineWorkflowStatus();
-    refreshCampaignPreview();
-    loadQueriesHistory();
+    if (isSystemAdmin()) {
+      refreshCampaignPreview();
+      loadQueriesHistory();
+      loadQueueStatus();
+    }
   } else if (tabName === "profile") {
     loadProfileAndIntegrations();
     loadIcpProfile();
-    loadPricingConfig();
+  } else if (tabName === "admin") {
+    loadAdminConsole();
   } else {
     loadOverview();
+    loadTenantLists();
     loadLeads();
   }
 }

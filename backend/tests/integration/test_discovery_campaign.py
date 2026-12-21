@@ -205,4 +205,4 @@ def test_discovery_campaign_preview_launch_cost_protection_and_one_shot_safety()
         assert dash.status_code == 200
         assert 'id="view-leads"' in dash.text
         assert 'id="view-discovery"' in dash.text
-        assert "/api/v1/discovery/campaigns/launch" in dash.text
+        assert "/api/v1/saas/admin/campaigns/launch" in dash.text

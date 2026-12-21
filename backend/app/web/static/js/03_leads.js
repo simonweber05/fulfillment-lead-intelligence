@@ -3,29 +3,112 @@ function updateExportLink() {
   const tier = document.getElementById("filter-tier").value;
   const platform = document.getElementById("filter-platform").value.trim();
   const qualifiedOnly = document.getElementById("filter-qualified").checked;
+  const unlockedFilter = document.getElementById("filter-unlocked")?.checked;
   const search = (document.getElementById("leads-search-input")?.value || "").trim();
 
   if (tier) params.set("tier", tier);
-  if (platform) params.set("platform", platform);
+  if (platform) params.set("shop_system", platform);
   if (search) params.set("search", search);
-  params.set("qualified_only", qualifiedOnly ? "true" : "false");
+  if (qualifiedOnly) params.set("qualified_only", "true");
+  params.set("unlocked_only", isSystemAdmin() ? (unlockedFilter ? "true" : "false") : "true");
   params.set("delimiter", ";");
 
   document.getElementById("btn-export-csv").href =
-    `/api/v1/scoring/leads/export?${params.toString()}`;
+    `/api/v1/saas/shops/export/csv?${params.toString()}`;
 }
+
+async function loadTenantLists() {
+  if (!currentUser) return;
+  try {
+    tenantListsCache = await fetchJson("/api/v1/saas/lists");
+    const sel = document.getElementById("filter-list-id");
+    if (!sel) return;
+    const prevVal = sel.value;
+    sel.innerHTML =
+      '<option value="">Alle Shops im Cache</option>' +
+      tenantListsCache
+        .map(
+          (l) =>
+            `<option value="${escapeHtml(l.id)}">${escapeHtml(l.name)} (${l.items_count})</option>`
+        )
+        .join("");
+    if (prevVal && tenantListsCache.some((l) => String(l.id) === prevVal)) {
+      sel.value = prevVal;
+    }
+    const delBtn = document.getElementById("btn-delete-active-list");
+    if (delBtn) delBtn.style.display = sel.value ? "block" : "none";
+  } catch (_err) {
+    // Optional
+  }
+}
+
+document.getElementById("btn-create-list")?.addEventListener("click", async () => {
+  const input = document.getElementById("new-list-name");
+  const name = (input?.value || "").trim();
+  if (!name) {
+    showToast("Bitte einen Listennamen eingeben.", "error");
+    return;
+  }
+  try {
+    const created = await fetchJson("/api/v1/saas/lists", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    input.value = "";
+    showToast(`Liste „${created.name}“ erstellt.`);
+    await loadTenantLists();
+  } catch (err) {
+    showToast(`Liste konnte nicht erstellt werden: ${err.message}`, "error");
+  }
+});
+
+document.getElementById("filter-list-id")?.addEventListener("change", () => {
+  const val = document.getElementById("filter-list-id").value;
+  const delBtn = document.getElementById("btn-delete-active-list");
+  if (delBtn) delBtn.style.display = val ? "block" : "none";
+  loadLeads(true);
+});
+
+document.getElementById("btn-delete-active-list")?.addEventListener("click", async () => {
+  const sel = document.getElementById("filter-list-id");
+  const listId = sel?.value;
+  if (!listId) return;
+  const listObj = tenantListsCache.find((l) => String(l.id) === listId);
+  const ok = await confirmAction({
+    title: "Liste löschen?",
+    message: `Möchtest du die Liste „${listObj ? listObj.name : listId}“ wirklich löschen? Die Shops selbst bleiben erhalten.`,
+    confirmLabel: "Liste löschen",
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await fetchJson(`/api/v1/saas/lists/${listId}`, { method: "DELETE" });
+    sel.value = "";
+    document.getElementById("btn-delete-active-list").style.display = "none";
+    showToast("Liste gelöscht.");
+    await loadTenantLists();
+    await loadLeads(true);
+  } catch (err) {
+    showToast(`Löschen fehlgeschlagen: ${err.message}`, "error");
+  }
+});
 
 function renderActiveFilterChips() {
   const wrap = document.getElementById("active-filter-chips");
   if (!wrap) return;
   const chips = [];
 
+  const listSel = document.getElementById("filter-list-id");
+  if (listSel && listSel.value) {
+    const txt = listSel.options[listSel.selectedIndex]?.textContent || "Liste";
+    chips.push({ key: "list_id", label: `Liste: ${txt}` });
+  }
+
   const search = (document.getElementById("leads-search-input")?.value || "").trim();
   const clearSearchBtn = document.getElementById("btn-clear-search");
   if (clearSearchBtn) clearSearchBtn.classList.toggle("visible", search.length > 0);
-  if (search) {
-    chips.push({ key: "search", label: `Suche: „${search}“` });
-  }
+  if (search) chips.push({ key: "search", label: `Suche: „${search}“` });
 
   const tier = document.getElementById("filter-tier").value;
   if (tier) chips.push({ key: "tier", label: `Tier: ${tier}` });
@@ -48,7 +131,9 @@ function renderActiveFilterChips() {
   if (document.getElementById("filter-qualified").checked) {
     chips.push({ key: "qualified", label: "Nur Qualifizierte (A/B)" });
   }
-
+  if (document.getElementById("filter-unlocked")?.checked) {
+    chips.push({ key: "unlocked", label: "Nur Freigeschaltete" });
+  }
   if (document.getElementById("filter-strict-orders").checked) {
     chips.push({ key: "strict_orders", label: "Strenger Bestell-Korridor" });
   }
@@ -94,14 +179,14 @@ function updateBulkActionBar() {
   const count = selectedLeadIds.size;
   bar.classList.toggle("has-selection", count > 0);
   if (count > 0) {
-    label.textContent = `${count} ${count === 1 ? "Lead" : "Leads"} ausgewählt`;
+    label.textContent = `${count} ${count === 1 ? "Shop" : "Shops"} ausgewählt`;
   } else {
     label.textContent = "Alle auf dieser Seite auswählen";
   }
   if (crmBtn) {
-    crmBtn.textContent = `Ausgewählte (${count}) → ${getSelectedCrmLabel()}`;
+    crmBtn.textContent = `Ausgewählte (${count}) → HubSpot`;
   }
-  const pageIds = currentPageLeads.map((l) => l.web_entity_public_id);
+  const pageIds = currentPageLeads.map((l) => String(l.id));
   const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedLeadIds.has(id));
   const someOnPageSelected = pageIds.some((id) => selectedLeadIds.has(id));
   selectAllCb.checked = allOnPageSelected;
@@ -137,6 +222,7 @@ function renderLeadsSkeleton(count = 3) {
 }
 
 async function loadLeads(resetPage = false) {
+  if (!currentUser) return;
   if (resetPage) leadsPage = 1;
   updateExportLink();
   renderActiveFilterChips();
@@ -144,6 +230,7 @@ async function loadLeads(resetPage = false) {
     renderLeadsSkeleton(3);
   }
   const params = new URLSearchParams();
+  const listId = document.getElementById("filter-list-id")?.value || "";
   const tier = document.getElementById("filter-tier").value;
   const leadType = document.getElementById("filter-lead-type").value;
   const skuFilter = document.getElementById("filter-sku").value;
@@ -151,10 +238,12 @@ async function loadLeads(resetPage = false) {
   const strictOrders = document.getElementById("filter-strict-orders").checked;
   const platform = document.getElementById("filter-platform").value.trim();
   const qualifiedOnly = document.getElementById("filter-qualified").checked;
+  const unlockedOnly = Boolean(document.getElementById("filter-unlocked")?.checked);
   const search = (document.getElementById("leads-search-input")?.value || "").trim();
   const sortBy = document.getElementById("leads-sort-by").value || "score_desc";
   const pageSize = Number(document.getElementById("leads-page-size").value);
 
+  if (listId) params.set("list_id", listId);
   if (tier) params.set("tier", tier);
   if (leadType) params.set("lead_type", leadType);
   if (skuFilter) params.set("sku_filter", skuFilter);
@@ -162,17 +251,25 @@ async function loadLeads(resetPage = false) {
   if (strictOrders && selectedOrderBrackets.size === 1) {
     params.set("monthly_order_range", Array.from(selectedOrderBrackets)[0]);
   }
-  if (platform) params.set("platform", platform);
+  if (platform) params.set("shop_system", platform);
   if (qualifiedOnly) params.set("qualified_only", "true");
+  if (unlockedOnly) params.set("unlocked_only", "true");
   if (search) params.set("search", search);
   params.set("sort_by", sortBy);
   params.set("limit", String(pageSize));
   const offset = pageSize > 0 ? (leadsPage - 1) * pageSize : 0;
   params.set("offset", String(offset));
 
-  const data = await fetchJson(`/api/v1/scoring/leads?${params.toString()}`);
-  leadsTotalCount = data.total || 0;
-  currentPageLeads = data.items || [];
+  try {
+    const data = await fetchJson(`/api/v1/saas/shops?${params.toString()}`);
+    leadsTotalCount = data.total || 0;
+    currentPageLeads = data.items || [];
+  } catch (err) {
+    document.getElementById("leads-cards").innerHTML =
+      `<div class="toast visible error">Leads konnten nicht geladen werden: ${escapeHtml(err.message)}</div>`;
+    return;
+  }
+
   document.getElementById("leads-count").textContent = leadsTotalCount.toLocaleString("de-DE");
   const listEl = document.getElementById("leads-cards");
 
@@ -200,8 +297,8 @@ async function loadLeads(resetPage = false) {
     pageNavEl.style.display = totalPages > 1 ? "flex" : "none";
   }
 
-  if (!data.items || data.items.length === 0) {
-    listEl.innerHTML = '<div class="panel muted">Keine passenden Leads für diese Filter gefunden. Passe links die Filter an oder starte unter „Shop-Suche“ eine neue Suche.</div>';
+  if (!currentPageLeads.length) {
+    listEl.innerHTML = '<div class="panel muted">Keine passenden Shops für diese Filter gefunden. Passe links die Filter an oder starte unter „Shop-Suche“ eine Nischen- oder Domain-Suche.</div>';
     updateBulkActionBar();
     return;
   }
@@ -209,72 +306,113 @@ async function loadLeads(resetPage = false) {
   renderCurrentLeads();
 }
 
+function extractLeadViewModel(shop) {
+  const prof = shop.tenant_profile || {};
+  const bd = prof.icp_breakdown || {};
+  const fs = shop.fulfillment_signals || {};
+  const tier = bd.tier || "D";
+  const totalScore = Number(prof.icp_score ?? bd.total_score ?? 0);
+  const fitScore = Number(bd.fit_score ?? 0);
+  const intentScore = Number(bd.intent_score ?? 0);
+  const confScore = Number(bd.confidence_score ?? 0);
+  const leadType = bd.lead_type || "unknown";
+  const revEur = bd.estimated_monthly_revenue_eur;
+  const salesRec = bd.sales_recommendation || "";
+  const orders = fs.estimated_monthly_orders;
+  const orderRange = fs.monthly_order_range || "unknown";
+  const skus = fs.estimated_sku_count;
+  const contacts = shop.contacts || [];
+  const emails = contacts.map((c) => c.email).filter((e) => e && e !== "***");
+  const phones = [
+    ...contacts.map((c) => c.phone).filter((p) => p && p !== "***"),
+    ...(fs.contact_phones || []).filter((p) => p && p !== "***"),
+  ];
+  const dms = contacts.filter((c) => c.full_name && c.full_name !== "***");
+
+  return {
+    id: String(shop.id),
+    domain: shop.domain,
+    canonicalUrl: shop.canonical_url || `https://${shop.domain}`,
+    companyName: shop.company_name || shop.domain,
+    postalCode: shop.postal_code,
+    city: shop.city,
+    platform: shop.shop_system,
+    traffic: shop.traffic_estimate,
+    tier,
+    totalScore,
+    fitScore,
+    intentScore,
+    confScore,
+    leadType,
+    revEur,
+    salesRec,
+    orders,
+    orderRange,
+    skus,
+    contactsMasked: Boolean(shop.contacts_masked),
+    contactsCount: Number(shop.contacts_available_count || 0),
+    isUnlocked: Boolean(prof.is_unlocked || isSystemAdmin()),
+    hubspotStatus: prof.hubspot_sync_status,
+    emails,
+    phones,
+    dms,
+  };
+}
+
 function renderCurrentLeads() {
   const listEl = document.getElementById("leads-cards");
   if (!listEl) return;
   if (!currentPageLeads || currentPageLeads.length === 0) {
-    listEl.innerHTML = '<div class="panel muted">Keine passenden Leads für diese Filter gefunden. Passe links die Filter an oder starte unter „Shop-Suche“ eine neue Suche.</div>';
+    listEl.innerHTML = '<div class="panel muted">Keine passenden Leads gefunden.</div>';
     updateBulkActionBar();
     return;
   }
 
-  const activeCrmLabel = getSelectedCrmLabel();
-
   if (leadsViewMode === "table") {
     const rowsHtml = currentPageLeads
-      .map((lead) => {
-        const loc = [lead.postal_code, lead.city].filter(Boolean).join(" ") || "–";
-        const shopUrl = lead.canonical_url || `https://${lead.registrable_domain}`;
-        let deltaHtml = "";
-        if (lead.score_delta !== null && lead.score_delta !== undefined) {
-          const d = Number(lead.score_delta);
-          if (d > 0) deltaHtml = ` <span class="delta-pos">+${d.toFixed(1)}</span>`;
-          else if (d < 0) deltaHtml = ` <span class="delta-neg">${d.toFixed(1)}</span>`;
-        }
-        const ordersLabel = lead.estimated_monthly_orders
-          ? `~${lead.estimated_monthly_orders}/Mon.`
-          : (ORDER_RANGE_LABELS[lead.monthly_order_range] || "–");
-        const skuLabel = lead.estimated_sku_count ? `~${lead.estimated_sku_count}` : "–";
-        const revText =
-          lead.estimated_monthly_revenue_eur !== null &&
-          lead.estimated_monthly_revenue_eur !== undefined
-            ? formatEur(lead.estimated_monthly_revenue_eur)
-            : "–";
-        const isSelected = selectedLeadIds.has(lead.web_entity_public_id);
+      .map((rawShop) => {
+        const vm = extractLeadViewModel(rawShop);
+        const loc = [vm.postalCode, vm.city].filter(Boolean).join(" ") || "–";
+        const ordersLabel = vm.orders
+          ? `~${vm.orders}/Mon.`
+          : (ORDER_RANGE_LABELS[vm.orderRange] || "–");
+        const skuLabel = vm.skus ? `~${vm.skus}` : "–";
+        const revText = vm.revEur !== null && vm.revEur !== undefined ? formatEur(vm.revEur) : "–";
+        const isSelected = selectedLeadIds.has(vm.id);
+        const unlockBtn = vm.contactsMasked
+          ? `<button type="button" class="btn btn-primary btn-sm btn-unlock-shop" data-shop-id="${escapeHtml(vm.id)}" data-domain="${escapeHtml(vm.domain)}">🔓 1 Credit</button>`
+          : `<button type="button" class="btn btn-primary btn-sm btn-crm-single" data-shop-id="${escapeHtml(vm.id)}" data-domain="${escapeHtml(vm.domain)}">→ HubSpot</button>`;
         return `
-          <tr class="${isSelected ? "selected" : ""}" data-entity-id="${escapeHtml(lead.web_entity_public_id)}">
+          <tr class="${isSelected ? "selected" : ""}" data-shop-id="${escapeHtml(vm.id)}">
             <td>
               <input
                 type="checkbox"
                 class="lead-select-cb"
-                data-select-entity="${escapeHtml(lead.web_entity_public_id)}"
-                aria-label="${escapeHtml(lead.registrable_domain)} auswählen"
+                data-select-entity="${escapeHtml(vm.id)}"
+                aria-label="${escapeHtml(vm.domain)} auswählen"
                 ${isSelected ? "checked" : ""}
               />
             </td>
-            <td><span class="badge tier-${escapeHtml(lead.tier)}">${escapeHtml(lead.tier)}</span></td>
+            <td><span class="badge tier-${escapeHtml(vm.tier)}">${escapeHtml(vm.tier)}</span></td>
             <td>
-              <a class="lead-shop-link" style="font-size:0.9rem;" href="${escapeHtml(shopUrl)}" target="_blank" rel="noopener noreferrer">
-                ${escapeHtml(lead.legal_name || lead.registrable_domain)} ↗
+              <a class="lead-shop-link" style="font-size:0.9rem;" href="${escapeHtml(vm.canonicalUrl)}" target="_blank" rel="noopener noreferrer">
+                ${escapeHtml(vm.companyName)} ↗
               </a>
-              <div class="muted" style="font-size:0.75rem;">${escapeHtml(lead.registrable_domain)} · ${escapeHtml(loc)}</div>
+              <div class="muted" style="font-size:0.75rem;">${escapeHtml(vm.domain)} · ${escapeHtml(loc)}</div>
             </td>
-            <td><strong>${escapeHtml(Number(lead.total_score).toFixed(1))}</strong>${deltaHtml}</td>
+            <td><strong>${escapeHtml(vm.totalScore.toFixed(1))}</strong></td>
             <td><strong style="color:var(--success-text);">${escapeHtml(revText)}</strong></td>
             <td><div>${escapeHtml(ordersLabel)}</div><div class="muted" style="font-size:0.74rem;">${escapeHtml(skuLabel)} SKUs</div></td>
-            <td>${escapeHtml(lead.detected_platform || "–")}</td>
+            <td>${escapeHtml(vm.platform || "–")}</td>
             <td>
               <div class="actions-cell">
                 <button type="button" class="btn btn-secondary btn-sm btn-inspect"
-                  data-entity-id="${escapeHtml(lead.web_entity_public_id)}"
-                  data-domain="${escapeHtml(lead.registrable_domain)}">Details</button>
-                <button type="button" class="btn btn-primary btn-sm btn-crm-single"
-                  data-entity-id="${escapeHtml(lead.web_entity_public_id)}"
-                  data-domain="${escapeHtml(lead.registrable_domain)}">→ CRM</button>
+                  data-shop-id="${escapeHtml(vm.id)}"
+                  data-domain="${escapeHtml(vm.domain)}">Details</button>
+                ${unlockBtn}
                 <button type="button" class="btn btn-danger btn-exclude"
-                  data-domain-id="${escapeHtml(lead.domain_public_id)}"
-                  data-entity-id="${escapeHtml(lead.web_entity_public_id)}"
-                  data-domain="${escapeHtml(lead.registrable_domain)}">Sperren</button>
+                  data-shop-id="${escapeHtml(vm.id)}"
+                  data-domain="${escapeHtml(vm.domain)}">Sperren</button>
               </div>
             </td>
           </tr>
@@ -307,69 +445,84 @@ function renderCurrentLeads() {
   }
 
   listEl.innerHTML = currentPageLeads
-    .map((lead) => {
-      const loc = [lead.postal_code, lead.city].filter(Boolean).join(" ") || "–";
-      const shopUrl = lead.canonical_url || `https://${lead.registrable_domain}`;
-      let deltaHtml = "";
-      if (lead.score_delta !== null && lead.score_delta !== undefined) {
-        const d = Number(lead.score_delta);
-        if (d > 0) deltaHtml = ` <span class="delta-pos">+${d.toFixed(1)}</span>`;
-        else if (d < 0) deltaHtml = ` <span class="delta-neg">${d.toFixed(1)}</span>`;
-      }
-      const promotedBadge = lead.promoted_to_tier_a
-        ? ' <span class="badge tier-A">NEU A</span>'
-        : "";
-      const typeLabel = LEAD_TYPE_LABELS[lead.lead_type] || "Unbekannt";
-      const ordersLabel = lead.estimated_monthly_orders
-        ? `~${lead.estimated_monthly_orders}/Mon.`
-        : (ORDER_RANGE_LABELS[lead.monthly_order_range] || "unbekannt");
-      const skuLabel = lead.estimated_sku_count
-        ? `~${lead.estimated_sku_count} SKUs`
-        : "unbekannt";
+    .map((rawShop) => {
+      const vm = extractLeadViewModel(rawShop);
+      const loc = [vm.postalCode, vm.city].filter(Boolean).join(" ") || "–";
+      const typeLabel = LEAD_TYPE_LABELS[vm.leadType] || "Unbekannt";
+      const ordersLabel = vm.orders
+        ? `~${vm.orders}/Mon.`
+        : (ORDER_RANGE_LABELS[vm.orderRange] || "unbekannt");
+      const skuLabel = vm.skus ? `~${vm.skus} SKUs` : "unbekannt";
       const revHtml =
-        lead.estimated_monthly_revenue_eur !== null &&
-        lead.estimated_monthly_revenue_eur !== undefined
-          ? `<div class="lead-price-tag">${escapeHtml(formatEur(lead.estimated_monthly_revenue_eur))} / Mon.</div>`
+        vm.revEur !== null && vm.revEur !== undefined
+          ? `<div class="lead-price-tag">${escapeHtml(formatEur(vm.revEur))} / Mon.</div>`
           : `<div class="muted">Umsatz: Volumen unbekannt</div>`;
 
-      const isSelected = selectedLeadIds.has(lead.web_entity_public_id);
-      const scoreNum = Math.max(0, Math.min(100, Number(lead.total_score || 0)));
+      const isSelected = selectedLeadIds.has(vm.id);
+      const scoreNum = Math.max(0, Math.min(100, vm.totalScore));
       const scoreTone = scoreNum >= 75 ? "score-high" : scoreNum >= 60 ? "score-mid" : scoreNum >= 40 ? "score-low" : "score-min";
-      const hasEmail = (lead.contact_emails || []).length > 0;
-      const hasPhone = (lead.contact_phones || []).length > 0;
-      const dmCount = Number(lead.decision_makers_count || 0);
-      const contactBadgesHtml = `
-        <div class="contact-badges">
-          <span class="contact-chip ${hasEmail ? "ready" : ""}" title="${hasEmail ? escapeHtml(lead.contact_emails[0]) : "Keine E-Mail erkannt"}">
-            ${hasEmail ? "✓" : "–"} E-Mail
-          </span>
-          <span class="contact-chip ${hasPhone ? "ready" : ""}" title="${hasPhone ? escapeHtml(lead.contact_phones[0]) : "Keine Telefonnummer erkannt"}">
-            ${hasPhone ? "✓" : "–"} Telefon
-          </span>
-          ${dmCount > 0 ? `<span class="contact-chip info">✓ ${dmCount} Entscheider</span>` : ""}
-        </div>
-      `;
+
+      let contactBadgesHtml = "";
+      if (vm.contactsMasked) {
+        contactBadgesHtml = `
+          <div class="contact-badges">
+            <span class="contact-chip masked">🔒 Kontakte maskiert (*** · ${vm.contactsCount} verfügbar)</span>
+          </div>
+        `;
+      } else {
+        const hasEmail = vm.emails.length > 0;
+        const hasPhone = vm.phones.length > 0;
+        contactBadgesHtml = `
+          <div class="contact-badges">
+            <span class="contact-chip ${hasEmail ? "ready" : ""}" title="${hasEmail ? escapeHtml(vm.emails[0]) : "Keine E-Mail erkannt"}">
+              ${hasEmail ? `✓ ${escapeHtml(vm.emails[0])}` : "– E-Mail"}
+            </span>
+            <span class="contact-chip ${hasPhone ? "ready" : ""}" title="${hasPhone ? escapeHtml(vm.phones[0]) : "Keine Telefonnummer erkannt"}">
+              ${hasPhone ? `✓ ${escapeHtml(vm.phones[0])}` : "– Telefon"}
+            </span>
+            ${vm.dms.length > 0 ? `<span class="contact-chip info">✓ ${vm.dms.length} Entscheider</span>` : ""}
+            ${vm.hubspotStatus === "synced" ? '<span class="badge tier-A">HubSpot ✓</span>' : ""}
+          </div>
+        `;
+      }
+
+      const primaryActionBtn = vm.contactsMasked
+        ? `<button type="button" class="btn btn-primary btn-sm btn-unlock-shop"
+             data-shop-id="${escapeHtml(vm.id)}"
+             data-domain="${escapeHtml(vm.domain)}">
+             🔓 Freischalten (1 Credit)
+           </button>`
+        : `<button type="button" class="btn btn-primary btn-sm btn-crm-single"
+             data-shop-id="${escapeHtml(vm.id)}"
+             data-domain="${escapeHtml(vm.domain)}">
+             → HubSpot
+           </button>`;
+
+      const trafficLabel = vm.traffic !== null && vm.traffic !== undefined
+        ? `~${Number(vm.traffic).toLocaleString("de-DE")}/Mon.`
+        : "–";
+
       return `
-        <article class="lead-card${isSelected ? " selected" : ""}" data-entity-id="${escapeHtml(lead.web_entity_public_id)}">
+        <article class="lead-card${isSelected ? " selected" : ""}" data-shop-id="${escapeHtml(vm.id)}">
           <div class="lead-card-top">
             <div style="display:flex;align-items:flex-start;gap:10px;">
               <input
                 type="checkbox"
                 class="lead-select-cb"
-                data-select-entity="${escapeHtml(lead.web_entity_public_id)}"
-                aria-label="${escapeHtml(lead.registrable_domain)} auswählen"
+                data-select-entity="${escapeHtml(vm.id)}"
+                aria-label="${escapeHtml(vm.domain)} auswählen"
                 ${isSelected ? "checked" : ""}
               />
               <div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <span class="badge tier-${escapeHtml(lead.tier)}">Tier ${escapeHtml(lead.tier)}</span>${promotedBadge}
-                  <a class="lead-shop-link" href="${escapeHtml(shopUrl)}" target="_blank" rel="noopener noreferrer">
-                    ${escapeHtml(lead.legal_name || lead.registrable_domain)} ↗
+                  <span class="badge tier-${escapeHtml(vm.tier)}">Tier ${escapeHtml(vm.tier)}</span>
+                  <a class="lead-shop-link" href="${escapeHtml(vm.canonicalUrl)}" target="_blank" rel="noopener noreferrer">
+                    ${escapeHtml(vm.companyName)} ↗
                   </a>
                 </div>
                 <div class="muted" style="margin-top:2px;">
-                  <a href="${escapeHtml(shopUrl)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none;">
-                    ${escapeHtml(lead.registrable_domain)}
+                  <a href="${escapeHtml(vm.canonicalUrl)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none;">
+                    ${escapeHtml(vm.domain)}
                   </a>
                 </div>
                 ${contactBadgesHtml}
@@ -378,8 +531,8 @@ function renderCurrentLeads() {
             <div class="lead-score-box">
               ${revHtml}
               <div style="font-size:0.86rem;">
-                <strong>Score ${escapeHtml(scoreNum.toFixed(1))}/100</strong>${deltaHtml}
-                <span class="muted"> · Fit ${Number(lead.fit_score || 0).toFixed(0)} · Int ${Number(lead.intent_score || 0).toFixed(0)} · Conf ${Number(lead.confidence_score || 0).toFixed(0)}</span>
+                <strong>Score ${escapeHtml(scoreNum.toFixed(1))}/100</strong>
+                <span class="muted"> · Fit ${vm.fitScore.toFixed(0)} · Int ${vm.intentScore.toFixed(0)} · Conf ${vm.confScore.toFixed(0)}</span>
               </div>
               <div class="score-meter" aria-label="Score ${scoreNum.toFixed(0)} von 100">
                 <div class="score-meter-track">
@@ -392,30 +545,25 @@ function renderCurrentLeads() {
           <div class="lead-specs">
             <div class="lead-spec-item"><span>Bestellungen / Monat</span><strong>${escapeHtml(ordersLabel)}</strong></div>
             <div class="lead-spec-item"><span>Unterschiedliche SKUs</span><strong>${escapeHtml(skuLabel)}</strong></div>
-            <div class="lead-spec-item"><span>Plattform</span><strong>${escapeHtml(lead.detected_platform || "unbekannt")}</strong></div>
+            <div class="lead-spec-item"><span>Plattform</span><strong>${escapeHtml(vm.platform || "unbekannt")}</strong></div>
             <div class="lead-spec-item"><span>Fulfillment-Typ</span><strong>${escapeHtml(typeLabel)}</strong></div>
-            <div class="lead-spec-item"><span>Standort</span><strong>${escapeHtml(loc)}</strong></div>
+            <div class="lead-spec-item"><span>Standort / Traffic</span><strong>${escapeHtml(loc)} · ${escapeHtml(trafficLabel)}</strong></div>
           </div>
 
           <div class="lead-card-foot">
-            <div class="muted" style="font-size:0.8rem;max-width:65%;">
-              ${escapeHtml(lead.sales_recommendation || "")}
+            <div class="muted" style="font-size:0.8rem;max-width:60%;">
+              ${escapeHtml(vm.salesRec)}
             </div>
             <div class="actions-cell">
               <button type="button" class="btn btn-secondary btn-sm btn-inspect"
-                data-entity-id="${escapeHtml(lead.web_entity_public_id)}"
-                data-domain="${escapeHtml(lead.registrable_domain)}">
-                Details &amp; Korrektur
+                data-shop-id="${escapeHtml(vm.id)}"
+                data-domain="${escapeHtml(vm.domain)}">
+                Details${isSystemAdmin() ? " &amp; Korrektur" : ""}
               </button>
-              <button type="button" class="btn btn-primary btn-sm btn-crm-single"
-                data-entity-id="${escapeHtml(lead.web_entity_public_id)}"
-                data-domain="${escapeHtml(lead.registrable_domain)}">
-                → ${escapeHtml(activeCrmLabel)}
-              </button>
+              ${primaryActionBtn}
               <button type="button" class="btn btn-danger btn-exclude"
-                data-domain-id="${escapeHtml(lead.domain_public_id)}"
-                data-entity-id="${escapeHtml(lead.web_entity_public_id)}"
-                data-domain="${escapeHtml(lead.registrable_domain)}">
+                data-shop-id="${escapeHtml(vm.id)}"
+                data-domain="${escapeHtml(vm.domain)}">
                 Sperren
               </button>
             </div>
@@ -427,42 +575,70 @@ function renderCurrentLeads() {
   updateBulkActionBar();
 }
 
-async function loadQueriesHistory() {
-  const queries = await fetchJson("/api/v1/discovery/queries?limit=100");
-  document.getElementById("queries-count").textContent = queries.length;
-  const tbody = document.getElementById("queries-tbody");
-  if (!queries.length) {
-    tbody.innerHTML = '<tr><td colspan="8" class="muted">Noch keine Suchanfragen gespeichert.</td></tr>';
+async function unlockSingleShop(shopId, domainName) {
+  if (!hasProOrAbove()) {
+    showToast("Zum Freischalten von Kontaktdaten wird mindestens der Pro-Plan benötigt.", "error");
+    switchTab("profile");
     return;
   }
-  tbody.innerHTML = queries
-    .map((q) => {
-      const cpql =
-        q.kpis && q.kpis.cost_per_qualified_lead !== null
-          ? `$${Number(q.kpis.cost_per_qualified_lead).toFixed(4)}`
-          : "–";
-      return `
-        <tr>
-          <td><strong>${escapeHtml(q.query_text)}</strong></td>
-          <td>${escapeHtml(q.provider_code)}</td>
-          <td>${q.total_runs}</td>
-          <td>${q.total_domains}</td>
-          <td>${q.total_shops}</td>
-          <td><strong>${q.total_qualified_leads}</strong></td>
-          <td>$${Number(q.total_cost || 0).toFixed(4)}</td>
-          <td>${cpql}</td>
-        </tr>
-      `;
-    })
-    .join("");
+  try {
+    const res = await fetchJson(`/api/v1/saas/shops/${shopId}/unlock`, { method: "POST" });
+    if (currentUser) {
+      currentUser.credit_balance = res.remaining_credits;
+      updateSaasHeaderUI();
+    }
+    const idx = currentPageLeads.findIndex((s) => String(s.id) === String(shopId));
+    if (idx >= 0) currentPageLeads[idx] = res.shop;
+    renderCurrentLeads();
+    showToast(
+      res.already_unlocked
+        ? `${domainName} war bereits freigeschaltet (0 Credits abgezogen).`
+        : `${domainName} freigeschaltet (${res.credits_charged} Credit · Restguthaben: ${res.remaining_credits}).`
+    );
+    if (currentInspectedShopId === String(shopId)) {
+      await inspectLead(shopId, domainName);
+    }
+  } catch (err) {
+    showToast(`Freischalten fehlgeschlagen: ${err.message}`, "error");
+  }
+}
+
+async function loadQueriesHistory() {
+  if (!isSystemAdmin()) return;
+  try {
+    const entries = await fetchJson("/api/v1/saas/admin/search-cache?limit=100");
+    document.getElementById("queries-count").textContent = entries.length;
+    const tbody = document.getElementById("queries-tbody");
+    if (!entries.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="muted">Noch keine Suchanfragen im 30-Tage-Cache.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = entries
+      .map(
+        (q) => `
+          <tr>
+            <td><strong>${escapeHtml(q.query_text)}</strong></td>
+            <td>${escapeHtml(q.country_code)}</td>
+            <td>${q.depth}</td>
+            <td><strong>${q.results_count}</strong></td>
+            <td>$${Number(q.request_cost_usd || 0).toFixed(4)}</td>
+            <td>${escapeHtml(formatDateTimeDe(q.fetched_at))}</td>
+            <td>${escapeHtml(formatDateTimeDe(q.expires_at))}</td>
+          </tr>
+        `
+      )
+      .join("");
+  } catch (_err) {
+    // Optional
+  }
 }
 
 function copyBtnHtml(value, label) {
-  if (!value) return "";
+  if (!value || value === "***") return "";
   return `<button type="button" class="copy-btn" data-copy-value="${escapeHtml(value)}" title="${escapeHtml(label)} kopieren" aria-label="${escapeHtml(label)} kopieren"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>`;
 }
 
-let currentInspectedEntityId = null;
+let currentInspectedShopId = null;
 let lastDrawerTrigger = null;
 
 function closeLeadDrawer() {
@@ -470,43 +646,43 @@ function closeLeadDrawer() {
   if (!backdrop || !backdrop.classList.contains("open")) return;
   backdrop.classList.remove("open");
   backdrop.setAttribute("aria-hidden", "true");
-  currentInspectedEntityId = null;
+  currentInspectedShopId = null;
   if (lastDrawerTrigger && typeof lastDrawerTrigger.focus === "function") {
     lastDrawerTrigger.focus();
     lastDrawerTrigger = null;
   }
 }
 
-async function inspectLead(entityId, domainName) {
+async function inspectLead(shopId, domainName) {
   const backdrop = document.getElementById("drawer-backdrop");
   const content = document.getElementById("drawer-content");
   if (!backdrop.classList.contains("open")) {
     lastDrawerTrigger = document.activeElement;
   }
-  currentInspectedEntityId = entityId;
+  currentInspectedShopId = String(shopId);
   document.getElementById("drawer-title").textContent = domainName;
-  document.getElementById("drawer-subtitle").textContent = `WebEntity: ${entityId} · Esc zum Schließen · ↑/↓ nächster Lead`;
+  document.getElementById("drawer-subtitle").textContent = `Shop-UUID: ${shopId} · Esc zum Schließen · ↑/↓ nächster Lead`;
   content.innerHTML = `
     <div class="skeleton-card" aria-hidden="true">
       <div class="skeleton-line" style="width:55%;height:20px;"></div>
       <div class="skeleton-line" style="width:100%;height:64px;"></div>
       <div class="skeleton-line" style="width:90%;height:14px;"></div>
-      <div class="skeleton-line" style="width:80%;height:14px;"></div>
       <div class="skeleton-line" style="width:100%;height:110px;"></div>
     </div>
   `;
   backdrop.classList.add("open");
   backdrop.setAttribute("aria-hidden", "false");
-  const closeBtn = document.getElementById("btn-close-drawer");
-  if (closeBtn) closeBtn.focus();
+  document.getElementById("btn-close-drawer")?.focus();
 
   try {
-    const [score, profile] = await Promise.all([
-      fetchJson(`/api/v1/scoring/entities/${entityId}/score`),
-      fetchJson(`/api/v1/extraction/entities/${entityId}/profile`),
-    ]);
+    const shop = await fetchJson(`/api/v1/saas/shops/${shopId}`);
+    const prof = shop.tenant_profile || {};
+    const bd = prof.icp_breakdown || {};
+    const fs = shop.fulfillment_signals || {};
+    const tier = bd.tier || "D";
+    const totalScore = Number(prof.icp_score ?? bd.total_score ?? 0);
 
-    const dimBars = Object.entries(score.dimension_scores || {})
+    const dimBars = Object.entries(bd.dimension_scores || {})
       .map(([key, rawVal]) => {
         const meta = DIMENSION_META[key] || { label: key, max: 30 };
         const val = Number(rawVal || 0);
@@ -521,7 +697,7 @@ async function inspectLead(entityId, domainName) {
       })
       .join("");
 
-    const reasonsHtml = (score.score_reasons || [])
+    const reasonsHtml = (bd.reasons || [])
       .map(
         (r) => `
           <li class="reason-item">
@@ -533,73 +709,162 @@ async function inspectLead(entityId, domainName) {
       .join("");
 
     const disqHtml =
-      score.disqualification_reasons && score.disqualification_reasons.length > 0
-        ? `<div class="toast visible error">Disqualifiziert: ${escapeHtml(score.disqualification_reasons.join(", "))}</div>`
+      bd.disqualification_reasons && bd.disqualification_reasons.length > 0
+        ? `<div class="toast visible error">Disqualifiziert: ${escapeHtml(bd.disqualification_reasons.join(", "))}</div>`
         : "";
 
+    const revVal = bd.estimated_monthly_revenue_eur;
+    const revBreakdown = bd.revenue_calculation_breakdown || {};
     const revHtml =
-      score.estimated_monthly_revenue_eur !== null &&
-      score.estimated_monthly_revenue_eur !== undefined
+      revVal !== null && revVal !== undefined
         ? `
           <div class="rev-box">
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <div>
                 <div class="muted">Geschätzter monatlicher Serviceumsatz</div>
-                <div class="rev-amount">${escapeHtml(formatEur(score.estimated_monthly_revenue_eur))} / Monat</div>
+                <div class="rev-amount">${escapeHtml(formatEur(revVal))} / Monat</div>
               </div>
-              <span class="badge tier-A">Revenue-Score ${Number(score.revenue_potential_score || 0).toFixed(0)}/100</span>
+              <span class="badge tier-A">Revenue-Score ${Number(bd.revenue_potential_score || 0).toFixed(0)}/100</span>
             </div>
             <div class="muted" style="margin-top:4px;">
-              ${escapeHtml(score.estimated_monthly_parcels || 0)} Sendungen/Monat (${escapeHtml((score.revenue_calculation_breakdown || {}).daily_parcels || "–")}/Tag × ${escapeHtml((score.revenue_calculation_breakdown || {}).working_days_per_month || 22)} Tage) · Modellrechnung ohne Porto &amp; Zusatzleistungen.
+              ${escapeHtml(bd.estimated_monthly_parcels || 0)} Sendungen/Monat (${escapeHtml(revBreakdown.daily_parcels || "–")}/Tag × ${escapeHtml(revBreakdown.working_days_per_month || 22)} Tage) · Modellrechnung ohne Porto.
             </div>
           </div>
         `
         : `
           <div class="info-callout" style="margin-bottom:0;">
-            <strong>Umsatzpotenzial noch nicht berechenbar:</strong> Trage unten manuell die geschätzten Pakete/Tag oder einen Volumen-Korridor ein, um den monatlichen Serviceumsatz zu berechnen.
+            <strong>Umsatzpotenzial noch nicht berechenbar:</strong> Keine Bestellvolumendaten im Crawl erkannt.
           </div>
         `;
 
-    const growthHtml = (profile.growth_signals || []).length
-      ? (profile.growth_signals || [])
-          .map((g) => `<span class="badge tier-B" style="margin-right:4px;">${escapeHtml(g.label || g.key)}</span>`)
-          .join("")
-      : '<span class="muted">Keine erkannt</span>';
-
-    const evidencesHtml = (profile.evidences || [])
-      .map(
-        (ev) => `
-          <div class="evidence-card">
-            <div>
-              ${evBadge(ev.evidence_type)}
-              <span class="badge tier-B">${escapeHtml(ev.signal_category)}</span>
-              <strong>${escapeHtml(ev.signal_key)}</strong>: ${escapeHtml(ev.signal_value)}
-              <span class="muted">(${escapeHtml(ev.confidence)})</span>
-            </div>
-            <div class="evidence-snippet">${escapeHtml(ev.evidence_snippet)}</div>
-            <div class="muted">
-              Seite (${escapeHtml(ev.page_category)}):
-              <a href="${escapeHtml(ev.source_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ev.source_url)}</a>
-            </div>
+    const contactsSectionHtml = shop.contacts_masked
+      ? `
+        <div class="unlock-callout">
+          <div>
+            <strong>🔒 Kontaktdaten sind maskiert (***)</strong>
+            <div class="muted">${shop.contacts_available_count} geprüfte Kontakte verfügbar. Nach Freischaltung dauerhaft ohne erneuten Credit-Abzug sichtbar.</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-drawer-unlock">
+            Für 1 Credit freischalten
+          </button>
+        </div>
+      `
+      : (shop.contacts || []).length > 0
+        ? `
+          <div class="session-list">
+            ${(shop.contacts || [])
+              .map(
+                (c) => `
+                <div class="session-card">
+                  <div>
+                    <strong>${escapeHtml(c.full_name || "Kontakt")}</strong>
+                    ${c.role ? `<span class="muted"> · ${escapeHtml(c.role)}</span>` : ""}
+                    <div class="muted" style="margin-top:3px;">
+                      ${c.email ? `E-Mail: <code>${escapeHtml(c.email)}</code>${copyBtnHtml(c.email, "E-Mail")} ` : ""}
+                      ${c.phone ? `· Tel.: <code>${escapeHtml(c.phone)}</code>${copyBtnHtml(c.phone, "Telefon")} ` : ""}
+                      ${c.linkedin_url ? `· <a href="${escapeHtml(c.linkedin_url)}" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>` : ""}
+                    </div>
+                  </div>
+                </div>
+              `
+              )
+              .join("")}
           </div>
         `
-      )
-      .join("");
+        : '<p class="muted">Noch keine Kontakte aus dem Impressum extrahiert.</p>';
+
+    const listOptionsHtml = tenantListsCache.length
+      ? `
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <select id="drawer-list-select" style="flex:1;">
+            ${tenantListsCache.map((l) => `<option value="${escapeHtml(l.id)}">${escapeHtml(l.name)}</option>`).join("")}
+          </select>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-drawer-add-list">+ Zur Liste</button>
+        </div>
+      `
+      : "";
+
+    const adminCorrectionHtml = isSystemAdmin()
+      ? `
+        <div>
+          <h3>System-Admin: Daten-Korrektur &amp; Live-Crawler</h3>
+          <form id="qual-form" class="qual-form">
+            <div class="qual-grid">
+              <div>
+                <label for="q-company-name">Firmenname</label>
+                <input type="text" id="q-company-name" value="${escapeHtml(shop.company_name || "")}" placeholder="Firma GmbH" />
+              </div>
+              <div>
+                <label for="q-shop-system">Shopsystem</label>
+                <input type="text" id="q-shop-system" value="${escapeHtml(shop.shop_system || "")}" placeholder="shopify, shopware, …" />
+              </div>
+              <div>
+                <label for="q-monthly-orders">Bestellungen / Monat (exakt)</label>
+                <input type="number" id="q-monthly-orders" min="0" max="1000000" value="${fs.estimated_monthly_orders !== null && fs.estimated_monthly_orders !== undefined ? escapeHtml(fs.estimated_monthly_orders) : ""}" placeholder="z. B. 1200" />
+              </div>
+              <div>
+                <label for="q-order-range">Bestell-Korridor / Monat</label>
+                <select id="q-order-range">
+                  <option value="unknown" ${(fs.monthly_order_range || "unknown") === "unknown" ? "selected" : ""}>Unbekannt</option>
+                  <option value="under_500" ${fs.monthly_order_range === "under_500" ? "selected" : ""}>unter 500 / Monat</option>
+                  <option value="500_1500" ${fs.monthly_order_range === "500_1500" ? "selected" : ""}>500 – 1.500 / Monat</option>
+                  <option value="1500_4000" ${fs.monthly_order_range === "1500_4000" ? "selected" : ""}>1.500 – 4.000 / Monat</option>
+                  <option value="4000_plus" ${fs.monthly_order_range === "4000_plus" ? "selected" : ""}>4.000+ / Monat</option>
+                </select>
+              </div>
+              <div>
+                <label for="q-sku-count">Unterschiedliche SKUs</label>
+                <input type="number" id="q-sku-count" min="0" max="100000" value="${fs.estimated_sku_count !== null && fs.estimated_sku_count !== undefined ? escapeHtml(fs.estimated_sku_count) : ""}" placeholder="z. B. 180" />
+              </div>
+              <div>
+                <label for="q-fulfillment-status">Fulfillment-Status</label>
+                <select id="q-fulfillment-status">
+                  <option value="unknown" ${(fs.fulfillment_status || "unknown") === "unknown" ? "selected" : ""}>Unbekannt</option>
+                  <option value="self_fulfilled" ${fs.fulfillment_status === "self_fulfilled" ? "selected" : ""}>Eigenabwicklung (self_fulfilled)</option>
+                  <option value="mixed" ${fs.fulfillment_status === "mixed" ? "selected" : ""}>Mischform (mixed)</option>
+                  <option value="3pl" ${fs.fulfillment_status === "3pl" ? "selected" : ""}>Externer 3PL-Partner (3pl)</option>
+                </select>
+              </div>
+            </div>
+            <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-drawer-recrawl">
+                Website jetzt neu crawlen
+              </button>
+              <button type="submit" class="btn btn-primary btn-sm" id="btn-save-qual">
+                Daten speichern &amp; Neu bewerten
+              </button>
+            </div>
+          </form>
+        </div>
+      `
+      : "";
+
+    const growthSignals = fs.growth_signals || [];
+    const growthHtml = growthSignals.length
+      ? growthSignals
+          .map((g) => `<span class="badge tier-B" style="margin-right:4px;">${escapeHtml(typeof g === "object" ? (g.label || g.key) : g)}</span>`)
+          .join("")
+      : '<span class="muted">Keine erkannt</span>';
 
     content.innerHTML = `
       ${disqHtml}
       <div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <h3 style="margin:0;">Priorität <span class="badge tier-${escapeHtml(score.tier)}">Tier ${escapeHtml(score.tier)}</span> · ${escapeHtml(Number(score.total_score).toFixed(1))} / 100</h3>
-          <span class="badge tier-B">${escapeHtml(LEAD_TYPE_LABELS[score.lead_type] || "Unbekannt")}</span>
+          <h3 style="margin:0;">Priorität <span class="badge tier-${escapeHtml(tier)}">Tier ${escapeHtml(tier)}</span> · ${escapeHtml(totalScore.toFixed(1))} / 100</h3>
+          <span class="badge tier-B">${escapeHtml(LEAD_TYPE_LABELS[bd.lead_type] || "Unbekannt")}</span>
         </div>
         <div class="score-trio">
-          <div class="score-pill-card"><div class="label">Fit-Score</div><div class="val">${Number(score.fit_score || 0).toFixed(0)}</div></div>
-          <div class="score-pill-card"><div class="label">Intent-Score</div><div class="val">${Number(score.intent_score || 0).toFixed(0)}</div></div>
-          <div class="score-pill-card"><div class="label">Confidence</div><div class="val">${Number(score.confidence_score || 0).toFixed(0)}</div></div>
+          <div class="score-pill-card"><div class="label">Fit-Score</div><div class="val">${Number(bd.fit_score || 0).toFixed(0)}</div></div>
+          <div class="score-pill-card"><div class="label">Intent-Score</div><div class="val">${Number(bd.intent_score || 0).toFixed(0)}</div></div>
+          <div class="score-pill-card"><div class="label">Confidence</div><div class="val">${Number(bd.confidence_score || 0).toFixed(0)}</div></div>
         </div>
-        ${score.sales_recommendation ? `<div class="info-callout" style="margin-bottom:12px;"><strong>Vertriebsempfehlung:</strong> ${escapeHtml(score.sales_recommendation)}</div>` : ""}
+        ${bd.sales_recommendation ? `<div class="info-callout" style="margin-bottom:12px;"><strong>Vertriebsempfehlung:</strong> ${escapeHtml(bd.sales_recommendation)}</div>` : ""}
         ${dimBars}
+      </div>
+
+      <div>
+        <h3>Kontakte &amp; Entscheider (${shop.contacts_available_count})</h3>
+        ${contactsSectionHtml}
       </div>
 
       <div>
@@ -608,118 +873,139 @@ async function inspectLead(entityId, domainName) {
       </div>
 
       <div>
-        <h3>Daten-Korrektur (Bestellungen, SKUs &amp; Fulfillment)</h3>
-        <form id="qual-form" class="qual-form">
-          <div class="qual-grid">
-            <div>
-              <label for="q-monthly-orders">Bestellungen / Monat (exakt, optional)</label>
-              <input type="number" id="q-monthly-orders" min="0" max="1000000" value="${profile.estimated_monthly_orders !== null && profile.estimated_monthly_orders !== undefined ? escapeHtml(profile.estimated_monthly_orders) : ""}" placeholder="z. B. 1200" />
-            </div>
-            <div>
-              <label for="q-order-range">Bestell-Korridor / Monat</label>
-              <select id="q-order-range">
-                <option value="unknown" ${profile.monthly_order_range === "unknown" ? "selected" : ""}>Unbekannt</option>
-                <option value="under_500" ${profile.monthly_order_range === "under_500" ? "selected" : ""}>unter 500 / Monat</option>
-                <option value="500_1500" ${profile.monthly_order_range === "500_1500" ? "selected" : ""}>500 – 1.500 / Monat</option>
-                <option value="1500_4000" ${profile.monthly_order_range === "1500_4000" ? "selected" : ""}>1.500 – 4.000 / Monat</option>
-                <option value="4000_plus" ${profile.monthly_order_range === "4000_plus" ? "selected" : ""}>4.000+ / Monat</option>
-              </select>
-            </div>
-            <div>
-              <label for="q-sku-count">Unterschiedliche SKUs (exakt, optional)</label>
-              <input type="number" id="q-sku-count" min="0" max="100000" value="${profile.estimated_sku_count !== null && profile.estimated_sku_count !== undefined ? escapeHtml(profile.estimated_sku_count) : ""}" placeholder="z. B. 180" />
-            </div>
-            <div>
-              <label for="q-fulfillment-status">Fulfillment-Status</label>
-              <select id="q-fulfillment-status">
-                <option value="unknown" ${profile.fulfillment_status === "unknown" ? "selected" : ""}>Unbekannt</option>
-                <option value="self_fulfilled" ${profile.fulfillment_status === "self_fulfilled" ? "selected" : ""}>Eigenabwicklung (self_fulfilled)</option>
-                <option value="mixed" ${profile.fulfillment_status === "mixed" ? "selected" : ""}>Mischform (mixed)</option>
-                <option value="3pl" ${profile.fulfillment_status === "3pl" ? "selected" : ""}>Externer 3PL-Partner (3pl)</option>
-              </select>
-            </div>
-          </div>
+        <h3>Mandanten-Notizen, Listen &amp; HubSpot</h3>
+        <form id="overlay-notes-form" class="qual-form">
+          <textarea id="drawer-notes-input" rows="2" placeholder="Interne Vertriebsnotizen (RLS-isoliert für deinen Mandanten)…" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border);">${escapeHtml(prof.notes || "")}</textarea>
           <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-secondary" id="btn-drawer-hubspot">
-              An HubSpot senden
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-drawer-hubspot">
+              An HubSpot senden ${prof.hubspot_company_id ? `(ID: ${escapeHtml(prof.hubspot_company_id)})` : ""}
             </button>
-            <button type="submit" class="btn btn-primary" id="btn-save-qual">
-              Speichern &amp; Neu bewerten
-            </button>
+            <button type="submit" class="btn btn-primary btn-sm" id="btn-save-notes">Notiz speichern</button>
           </div>
         </form>
+        ${listOptionsHtml}
       </div>
+
+      ${adminCorrectionHtml}
 
       <div>
         <h3>Unternehmens- &amp; Fulfillment-Profil</h3>
         <div class="meta-grid">
-          <div><strong>Firma:</strong> ${escapeHtml(profile.legal_name || "–")}</div>
-          <div><strong>Rechtsform:</strong> ${escapeHtml(profile.legal_form || "–")}</div>
-          <div><strong>USt-IdNr.:</strong> ${escapeHtml(profile.vat_id || "–")}${copyBtnHtml(profile.vat_id, "USt-IdNr.")}</div>
-          <div><strong>Register:</strong> ${escapeHtml([profile.registration_court, profile.registration_number].filter(Boolean).join(", ") || "–")}</div>
-          <div><strong>Adresse:</strong> ${escapeHtml([profile.postal_code, profile.city, profile.country_code].filter(Boolean).join(" ") || "–")}</div>
-          <div><strong>Unterschiedliche SKUs:</strong> ${escapeHtml(profile.estimated_sku_count ? `~${profile.estimated_sku_count} SKUs` : (profile.estimated_sku_bucket || "unknown"))} ${evBadge(profile.sku_count_evidence_type)}</div>
-          <div><strong>Bestellungen / Monat:</strong> ${escapeHtml(profile.estimated_monthly_orders ? `~${profile.estimated_monthly_orders}/Mon.` : (ORDER_RANGE_LABELS[profile.monthly_order_range] || "unbekannt"))} ${evBadge(profile.monthly_order_evidence_type)}</div>
-          <div><strong>Fulfillment-Status:</strong> ${escapeHtml(profile.fulfillment_status || "unknown")} ${evBadge(profile.fulfillment_status_evidence_type)}</div>
-          <div><strong>Lagertyp / Retouren:</strong> ${escapeHtml(profile.warehouse_type || "unknown")} / ${escapeHtml(profile.return_process || "unknown")}</div>
-          <div><strong>Carrier:</strong> ${escapeHtml((profile.shipping_carriers || []).join(", ") || "–")}</div>
-          <div><strong>Marktplätze:</strong> ${escapeHtml((profile.marketplaces || []).join(", ") || "–")}</div>
-          <div><strong>Entscheider:</strong> ${escapeHtml((profile.decision_makers || []).map((d) => `${d.name} (${d.role})`).join(", ") || "–")}</div>
-          <div><strong>E-Mails:</strong> ${escapeHtml((profile.contact_emails || []).join(", ") || "–")}${copyBtnHtml((profile.contact_emails || [])[0] || "", "E-Mail")}</div>
-          <div><strong>Telefon:</strong> ${escapeHtml((profile.contact_phones || []).join(", ") || "–")}${copyBtnHtml((profile.contact_phones || [])[0] || "", "Telefonnummer")}</div>
+          <div><strong>Firma:</strong> ${escapeHtml(shop.company_name || "–")}</div>
+          <div><strong>Rechtsform:</strong> ${escapeHtml(shop.legal_form || "–")}</div>
+          <div><strong>USt-IdNr.:</strong> ${escapeHtml(shop.vat_id || "–")}${copyBtnHtml(shop.vat_id, "USt-IdNr.")}</div>
+          <div><strong>Adresse:</strong> ${escapeHtml([shop.postal_code, shop.city, shop.country_code].filter(Boolean).join(" ") || "–")}</div>
+          <div><strong>Shopsystem:</strong> ${escapeHtml(shop.shop_system || "unbekannt")}</div>
+          <div><strong>Traffic (Schätzung):</strong> ${shop.traffic_estimate !== null && shop.traffic_estimate !== undefined ? `${Number(shop.traffic_estimate).toLocaleString("de-DE")}/Mon.` : "–"}</div>
+          <div><strong>Unterschiedliche SKUs:</strong> ${escapeHtml(fs.estimated_sku_count ? `~${fs.estimated_sku_count} SKUs` : (fs.estimated_sku_bucket || "unknown"))} ${evBadge(fs.sku_count_evidence_type)}</div>
+          <div><strong>Bestellungen / Monat:</strong> ${escapeHtml(fs.estimated_monthly_orders ? `~${fs.estimated_monthly_orders}/Mon.` : (ORDER_RANGE_LABELS[fs.monthly_order_range] || "unbekannt"))} ${evBadge(fs.monthly_order_evidence_type)}</div>
+          <div><strong>Fulfillment-Status:</strong> ${escapeHtml(fs.fulfillment_status || "unknown")} ${evBadge(fs.fulfillment_status_evidence_type)}</div>
+          <div><strong>Lagertyp / Retouren:</strong> ${escapeHtml(fs.warehouse_type || "unknown")} / ${escapeHtml(fs.return_process || "unknown")}</div>
+          <div><strong>Carrier:</strong> ${escapeHtml((fs.shipping_carriers || []).join(", ") || "–")}</div>
+          <div><strong>Marktplätze:</strong> ${escapeHtml((fs.marketplaces || []).join(", ") || "–")}</div>
           <div style="grid-column: 1 / -1;"><strong>Wachstumssignale:</strong> ${growthHtml}</div>
         </div>
         <div class="uwg-note">
-          <strong>Rechtlicher Hinweis (§ 7 UWG):</strong> Eine Impressums-E-Mail berechtigt nicht automatisch zum Versand von Werbe-E-Mails ohne vorherige Einwilligung. Die weitere Vertriebssteuerung erfolgt über HubSpot.
+          <strong>Rechtlicher Hinweis (§ 7 UWG &amp; DSGVO):</strong> Widersprochene Kontakte werden automatisch systemweit ausgeblendet. Eine Impressums-E-Mail ersetzt keine Werbe-Einwilligung.
         </div>
       </div>
 
       <div>
-        <h3>Score-Begründungen (${(score.score_reasons || []).length})</h3>
+        <h3>Score-Begründungen (${(bd.reasons || []).length})</h3>
         <ul class="reason-list">${reasonsHtml || '<li class="muted">Keine Begründungen.</li>'}</ul>
-      </div>
-
-      <div>
-        <h3>Extraktions-Evidenzen (${(profile.evidences || []).length})</h3>
-        ${evidencesHtml || '<p class="muted">Keine Evidenzen vorhanden.</p>'}
       </div>
     `;
 
-    document.getElementById("btn-drawer-hubspot").addEventListener("click", () => {
-      syncSingleLeadToHubspot(entityId, domainName);
+    document.getElementById("btn-drawer-unlock")?.addEventListener("click", () => {
+      unlockSingleShop(shop.id, shop.domain);
     });
 
-    document.getElementById("qual-form").addEventListener("submit", async (e) => {
+    document.getElementById("btn-drawer-hubspot")?.addEventListener("click", () => {
+      syncSingleLeadToHubspot(shop.id, shop.domain);
+    });
+
+    document.getElementById("overlay-notes-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!hasProOrAbove()) {
+        showToast("Mandanten-Notizen sind ab dem Pro-Plan verfügbar.", "error");
+        return;
+      }
+      const btn = document.getElementById("btn-save-notes");
+      setButtonLoading(btn, true);
+      try {
+        await fetchJson(`/api/v1/saas/shops/${shop.id}/profile`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ notes: document.getElementById("drawer-notes-input").value }),
+        });
+        showToast("Notiz gespeichert.");
+        await loadLeads(false);
+      } catch (err) {
+        showToast(`Notiz-Fehler: ${err.message}`, "error");
+      } finally {
+        setButtonLoading(btn, false);
+      }
+    });
+
+    document.getElementById("btn-drawer-add-list")?.addEventListener("click", async () => {
+      const listId = document.getElementById("drawer-list-select")?.value;
+      if (!listId) return;
+      try {
+        await fetchJson(`/api/v1/saas/lists/${listId}/items`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ shop_id: shop.id }),
+        });
+        showToast(`${shop.domain} zur Liste hinzugefügt.`);
+        await loadTenantLists();
+      } catch (err) {
+        showToast(`Hinzufügen fehlgeschlagen: ${err.message}`, "error");
+      }
+    });
+
+    document.getElementById("btn-drawer-recrawl")?.addEventListener("click", async () => {
+      const btn = document.getElementById("btn-drawer-recrawl");
+      setButtonLoading(btn, true);
+      try {
+        await fetchJson(`/api/v1/saas/admin/shops/${shop.id}/recrawl`, { method: "POST" });
+        showToast(`Website ${shop.domain} neu gecrawlt und bewertet.`);
+        await inspectLead(shop.id, shop.domain);
+        await refreshAll();
+      } catch (err) {
+        showToast(`Recrawl fehlgeschlagen: ${err.message}`, "error");
+      } finally {
+        setButtonLoading(btn, false);
+      }
+    });
+
+    document.getElementById("qual-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const btn = document.getElementById("btn-save-qual");
-      btn.disabled = true;
+      setButtonLoading(btn, true);
       try {
         const rawOrders = document.getElementById("q-monthly-orders").value.trim();
         const rawSkus = document.getElementById("q-sku-count").value.trim();
-        const overrides = {
+        const payload = {
+          company_name: document.getElementById("q-company-name").value.trim(),
+          shop_system: document.getElementById("q-shop-system").value.trim(),
           fulfillment_status: document.getElementById("q-fulfillment-status").value,
           monthly_order_range: document.getElementById("q-order-range").value,
         };
-        if (rawOrders !== "") {
-          overrides.estimated_monthly_orders = Number(rawOrders);
-        }
-        if (rawSkus !== "") {
-          overrides.estimated_sku_count = Number(rawSkus);
-        }
-        await fetchJson(`/api/v1/scoring/entities/${entityId}/qualification`, {
+        if (rawOrders !== "") payload.estimated_monthly_orders = Number(rawOrders);
+        if (rawSkus !== "") payload.estimated_sku_count = Number(rawSkus);
+
+        await fetchJson(`/api/v1/saas/admin/shops/${shop.id}/qualification`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            overrides,
-            rescore: true,
-          }),
+          body: JSON.stringify(payload),
         });
-        showToast(`Daten für ${domainName} gespeichert und neu bewertet.`);
-        await inspectLead(entityId, domainName);
+        showToast(`Daten für ${shop.domain} gespeichert und neu bewertet.`);
+        await inspectLead(shop.id, shop.domain);
         await refreshAll();
       } catch (err) {
         showToast(`Speichern fehlgeschlagen: ${err.message}`, "error");
-        btn.disabled = false;
+      } finally {
+        setButtonLoading(btn, false);
       }
     });
   } catch (err) {
@@ -727,27 +1013,25 @@ async function inspectLead(entityId, domainName) {
   }
 }
 
-async function excludeDomain(domainId, entityId, domainName) {
+async function excludeDomain(shopId, domainName) {
+  if (!hasProOrAbove()) {
+    showToast("Blacklisting ist ab dem Pro-Plan verfügbar.", "error");
+    return;
+  }
   const ok = await confirmAction({
-    title: "Domain sperren?",
-    message: `Möchtest du „${domainName}“ wirklich sperren? Die Domain wird dauerhaft ausgeschlossen und als Disqualified markiert.`,
+    title: "Shop auf Blacklist setzen?",
+    message: `Möchtest du „${domainName}“ für deinen Mandanten sperren? Der Shop wird ausgeblendet und als Disqualified markiert.`,
     confirmLabel: "Ja, sperren",
     danger: true,
   });
   if (!ok) return;
   try {
-    await fetchJson(`/api/v1/domains/${domainId}/exclusions`, {
-      method: "POST",
+    await fetchJson(`/api/v1/saas/shops/${shopId}/profile`, {
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        scope: "all",
-        reason_code: "manual_dashboard_exclusion",
-        reason_text: "Manuell im Lead-Review-Dashboard gesperrt",
-        created_by: "dashboard_user",
-      }),
+      body: JSON.stringify({ is_blacklisted: true }),
     });
-    await fetchJson(`/api/v1/scoring/entities/${entityId}/score`, { method: "POST" });
-    showToast(`Domain ${domainName} wurde gesperrt und disqualifiziert.`);
+    showToast(`${domainName} wurde auf deine Blacklist gesetzt.`);
     await refreshAll();
   } catch (err) {
     showToast(`Sperre fehlgeschlagen: ${err.message}`, "error");
@@ -758,7 +1042,9 @@ async function refreshAll() {
   const refreshBtn = document.getElementById("btn-refresh");
   if (refreshBtn) refreshBtn.classList.add("is-spinning");
   try {
-    await Promise.all([loadOverview(), loadLeads(), loadQueueStatus()]);
+    const tasks = [loadOverview(), loadLeads(), loadTenantLists()];
+    if (isSystemAdmin()) tasks.push(loadQueueStatus());
+    await Promise.all(tasks);
   } catch (err) {
     showToast(`Fehler beim Aktualisieren: ${err.message}`, "error");
   } finally {
@@ -769,23 +1055,16 @@ async function refreshAll() {
 async function cancelQueuedDataForSeoJobs() {
   const ok = await confirmAction({
     title: "DataForSEO-Jobs abbrechen?",
-    message: "Alle wartenden DataForSEO-Suchanfragen in der Queue werden entfernt.",
+    message: "Alle wartenden Suchanfragen in der Queue werden entfernt.",
     confirmLabel: "Jobs abbrechen",
     danger: true,
   });
   if (!ok) return;
   try {
-    const res = await fetchJson("/api/v1/jobs/cancel-discovery?provider_code=dataforseo", {
+    const res = await fetchJson("/api/v1/saas/admin/jobs/cancel-discovery", {
       method: "POST",
     });
-    if (res.cancelled_count > 0) {
-      showToast(
-        `${res.cancelled_count} wartende DataForSEO-Jobs abgebrochen (${res.cancelled_from_pending} pending, ${res.cancelled_from_delayed} delayed).`,
-        "success"
-      );
-    } else {
-      showToast("Keine wartenden DataForSEO-Jobs in der Queue gefunden.", "info");
-    }
+    showToast(`${res.cancelled_count} wartende Discovery-Jobs abgebrochen.`, "success");
     await loadQueueStatus();
     await refreshCampaignPreview();
   } catch (err) {
@@ -796,13 +1075,13 @@ async function cancelQueuedDataForSeoJobs() {
 async function cancelAllPipelineJobs() {
   const ok = await confirmAction({
     title: "Gesamte Pipeline stoppen?",
-    message: "Alle laufenden und wartenden Hintergrund-Jobs (Discovery, Crawling, Scoring) werden abgebrochen.",
+    message: "Alle laufenden und wartenden Hintergrund-Jobs werden abgebrochen.",
     confirmLabel: "Pipeline stoppen",
     danger: true,
   });
   if (!ok) return;
   try {
-    const res = await fetchJson("/api/v1/jobs/cancel-all?clear_processing=true", {
+    const res = await fetchJson("/api/v1/saas/admin/jobs/cancel-all?clear_processing=true", {
       method: "POST",
     });
     document.getElementById("queue-banner").classList.remove("visible");
@@ -810,10 +1089,7 @@ async function cancelAllPipelineJobs() {
       clearInterval(pollTimer);
       pollTimer = null;
     }
-    showToast(
-      `Pipeline gestoppt (${res.cancelled_count} Jobs abgebrochen / bereinigt).`,
-      "success"
-    );
+    showToast(`Pipeline gestoppt (${res.cancelled_count} Jobs abgebrochen / bereinigt).`, "success");
     await loadQueueStatus();
     await refreshCampaignPreview();
   } catch (err) {
@@ -821,6 +1097,6 @@ async function cancelAllPipelineJobs() {
   }
 }
 
-document.getElementById("btn-cancel-discovery-banner").addEventListener("click", cancelQueuedDataForSeoJobs);
-document.getElementById("btn-cancel-discovery-tab").addEventListener("click", cancelQueuedDataForSeoJobs);
-document.getElementById("btn-cancel-all-banner").addEventListener("click", cancelAllPipelineJobs);
+document.getElementById("btn-cancel-discovery-banner")?.addEventListener("click", cancelQueuedDataForSeoJobs);
+document.getElementById("btn-cancel-discovery-tab")?.addEventListener("click", cancelQueuedDataForSeoJobs);
+document.getElementById("btn-cancel-all-banner")?.addEventListener("click", cancelAllPipelineJobs);

@@ -48,6 +48,62 @@ class TenantMeRead(BaseModel):
     email: str
     full_name: str | None
     role: TenantUserRoleLiteral
+    created_at: datetime | None = None
+    last_login_at: datetime | None = None
+    password_changed_at: datetime | None = None
+
+
+class SaasProfileUpdateRequest(BaseModel):
+    full_name: str = Field(min_length=2, max_length=160)
+    tenant_name: str | None = Field(default=None, max_length=200)
+
+
+class SaasChangeEmailRequest(BaseModel):
+    new_email: str = Field(min_length=5, max_length=255)
+    current_password: str = Field(min_length=1, max_length=128)
+
+
+class SaasChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class SaasForgotPasswordRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+
+
+class SaasForgotPasswordResponse(BaseModel):
+    message: str
+    dev_reset_token: str | None = None
+
+
+class SaasResetPasswordRequest(BaseModel):
+    token: str = Field(min_length=16, max_length=255)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class SaasDeleteAccountRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+
+
+class SaasPasswordActionResponse(BaseModel):
+    message: str
+
+
+class SaasSessionRead(BaseModel):
+    id: uuid.UUID
+    device_label: str
+    ip_address: str | None = None
+    user_agent: str | None = None
+    is_current: bool
+    last_used_at: datetime
+    expires_at: datetime
+    created_at: datetime
+
+
+class SaasRevokeSessionsResponse(BaseModel):
+    revoked_count: int
+    message: str
 
 
 # --- Contacts (mit PII-Masking) & Shops ---
@@ -174,6 +230,32 @@ class TenantIcpUpdateResponse(BaseModel):
     icp_weights: IcpProfileConfig
 
 
+class SaasScoreAllResponse(BaseModel):
+    rescored_count: int
+
+
+class SaasPlatformCount(BaseModel):
+    platform: str
+    count: int
+
+
+class SaasOverviewResponse(BaseModel):
+    shops_total: int
+    shops_crawled: int
+    shops_unanalyzed: int
+    shops_detected: int
+    shops_unlocked: int
+    shops_blacklisted: int
+    qualified_leads_total: int
+    leads_scored: int
+    leads_by_tier: dict[str, int] = Field(default_factory=dict)
+    top_platforms: list[SaasPlatformCount] = Field(default_factory=list)
+    dataforseo_connected: bool = False
+    search_cache_entries_total: int = 0
+    discovery_total_cost_usd: Decimal = Decimal("0.0000")
+    cost_per_qualified_lead: Decimal | None = None
+
+
 # --- Lists ---
 
 
@@ -243,6 +325,19 @@ class HubSpotShopSyncResponse(BaseModel):
     sync_status: str
     action: str
     error: str | None = None
+
+
+class SaasBatchHubSpotSyncRequest(BaseModel):
+    shop_ids: list[uuid.UUID] | None = Field(default=None, max_length=250)
+    limit: int = Field(default=50, ge=1, le=250)
+    qualified_only: bool = True
+
+
+class SaasBatchHubSpotSyncResponse(BaseModel):
+    created: int
+    updated: int
+    failed: int
+    skipped: int
 
 
 class StripeCheckoutCreateRequest(BaseModel):
@@ -337,3 +432,80 @@ class WebhookEndpointRead(BaseModel):
 class WebhookEndpointCreatedResponse(BaseModel):
     webhook: WebhookEndpointRead
     signing_secret: str
+
+
+# --- System-Admin Konsole & Pipeline-Steuerung ---
+
+
+class AdminTenantRead(BaseModel):
+    tenant_id: uuid.UUID
+    tenant_name: str
+    plan_tier: PlanTierLiteral
+    credit_balance: int
+    daily_live_search_limit: int
+    is_system_admin: bool
+    owner_email: str | None = None
+    users_count: int
+    unlocked_shops_count: int
+    created_at: datetime
+
+
+class AdminCampaignRequest(BaseModel):
+    provider_code: Literal["dataforseo", "mock"] = "dataforseo"
+    categories: list[str] = Field(min_length=1, max_length=100)
+    regions: list[str] = Field(default_factory=list, max_length=50)
+    intents: list[str] = Field(default_factory=lambda: ["Onlineshop"], max_length=20)
+    country_code: str = Field(default="DE", min_length=2, max_length=2)
+    language_code: str = Field(default="de", min_length=2, max_length=10)
+    depth: int = Field(default=50, ge=10, le=100)
+    auto_enrich: bool = True
+    skip_already_run: bool = True
+
+
+class AdminCampaignPreviewResponse(BaseModel):
+    total_generated: int
+    already_run_skipped: int
+    queries_to_run: int
+    depth: int
+    estimated_max_results: int
+    estimated_cost_usd: Decimal
+    sample_queries: list[str] = Field(default_factory=list)
+
+
+class AdminCampaignLaunchResponse(BaseModel):
+    queries_enqueued: int
+    already_run_skipped: int
+    depth: int
+    job_ids: list[str] = Field(default_factory=list)
+
+
+class AdminSearchCacheRead(BaseModel):
+    id: uuid.UUID
+    query_text: str
+    country_code: str
+    depth: int
+    results_count: int
+    request_cost_usd: Decimal | None = None
+    fetched_at: datetime
+    expires_at: datetime
+
+
+class AdminBatchCrawlResponse(BaseModel):
+    candidate_shops: int
+    enqueued_count: int
+    already_queued_count: int
+
+
+class AdminShopQualificationUpdateRequest(BaseModel):
+    company_name: str | None = Field(default=None, max_length=255)
+    postal_code: str | None = Field(default=None, max_length=20)
+    city: str | None = Field(default=None, max_length=120)
+    shop_system: str | None = Field(default=None, max_length=64)
+    estimated_monthly_orders: int | None = Field(default=None, ge=0, le=10000000)
+    monthly_order_range: Literal[
+        "unknown", "under_500", "500_1500", "1500_4000", "4000_plus"
+    ] | None = None
+    estimated_sku_count: int | None = Field(default=None, ge=0, le=1000000)
+    fulfillment_status: Literal[
+        "unknown", "self_fulfilled", "mixed", "3pl"
+    ] | None = None

@@ -15,6 +15,7 @@ from app.db.models.saas_models import (
 from app.db.rls import bind_session_rls_context, clear_session_rls_context
 from app.dtos.icp_profiles import IcpProfileConfig
 from app.scoring.engine import evaluate_icp_score
+from app.scoring.revenue import RevenueEstimate, calculate_revenue_potential
 from app.scoring.types import ScoringInput, ScoringResult
 
 
@@ -108,8 +109,30 @@ def build_scoring_input_for_global_shop(
     )
 
 
-def serialize_icp_breakdown(result: ScoringResult) -> dict[str, Any]:
-    return {
+def compute_revenue_for_global_shop(
+    shop: GlobalShop,
+    cfg: IcpProfileConfig,
+) -> RevenueEstimate:
+    fs = shop.fulfillment_signals or {}
+    return calculate_revenue_potential(
+        daily_parcel_volume=fs.get("daily_parcel_volume"),
+        parcel_volume_range=str(fs.get("parcel_volume_range") or "unknown"),
+        estimated_monthly_orders=fs.get("estimated_monthly_orders"),
+        monthly_order_range=str(fs.get("monthly_order_range") or "unknown"),
+        working_days_per_month=cfg.working_days_per_month,
+        pick_pack_fee_eur=Decimal(str(cfg.pick_pack_fee_eur)),
+        monthly_storage_fee_eur=Decimal(str(cfg.monthly_storage_fee_eur)),
+        monthly_base_fee_eur=Decimal(str(cfg.monthly_base_fee_eur)),
+        target_monthly_revenue_eur=Decimal(str(cfg.target_monthly_revenue_eur)),
+    )
+
+
+def serialize_icp_breakdown(
+    result: ScoringResult,
+    *,
+    revenue: RevenueEstimate | None = None,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {
         "scoring_version": result.scoring_version,
         "total_score": float(result.total_score),
         "fit_score": float(result.fit_score),
@@ -123,6 +146,16 @@ def serialize_icp_breakdown(result: ScoringResult) -> dict[str, Any]:
         "disqualification_reasons": list(result.disqualification_reasons),
         "reasons": [r.to_dict() for r in result.score_reasons],
     }
+    if revenue is not None:
+        payload["estimated_monthly_parcels"] = revenue.estimated_monthly_parcels
+        payload["estimated_monthly_revenue_eur"] = (
+            float(revenue.estimated_monthly_revenue_eur)
+            if revenue.estimated_monthly_revenue_eur is not None
+            else None
+        )
+        payload["revenue_potential_score"] = float(revenue.revenue_potential_score)
+        payload["revenue_calculation_breakdown"] = dict(revenue.breakdown)
+    return payload
 
 
 def evaluate_shop_for_tenant_weights(
@@ -139,6 +172,24 @@ def evaluate_shop_for_tenant_weights(
         is_blacklisted=is_blacklisted,
     )
     return evaluate_icp_score(scoring_input, profile_config=cfg)
+
+
+def evaluate_shop_and_breakdown_for_tenant(
+    *,
+    shop: GlobalShop,
+    active_contacts: list[GlobalContact],
+    icp_weights: dict[str, Any] | None,
+    is_blacklisted: bool = False,
+) -> tuple[ScoringResult, dict[str, Any]]:
+    cfg = IcpProfileConfig.model_validate(icp_weights or {})
+    scoring_input = build_scoring_input_for_global_shop(
+        shop,
+        active_contacts,
+        is_blacklisted=is_blacklisted,
+    )
+    result = evaluate_icp_score(scoring_input, profile_config=cfg)
+    revenue = compute_revenue_for_global_shop(shop, cfg)
+    return result, serialize_icp_breakdown(result, revenue=revenue)
 
 
 class TenantScoringService:
@@ -187,14 +238,13 @@ class TenantScoringService:
             ).scalar_one_or_none()
 
             is_blacklisted = profile.is_blacklisted if profile is not None else False
-            result = evaluate_shop_for_tenant_weights(
+            result, breakdown = evaluate_shop_and_breakdown_for_tenant(
                 shop=shop,
                 active_contacts=active_contacts,
                 icp_weights=tenant.icp_weights,
                 is_blacklisted=is_blacklisted,
             )
             now = datetime.now(timezone.utc)
-            breakdown = serialize_icp_breakdown(result)
 
             if profile is None:
                 profile = TenantShopProfile(
@@ -239,7 +289,7 @@ class TenantScoringService:
             if tenant is None:
                 raise LookupError(f"Tenant {tenant_id} nicht gefunden.")
 
-            if tenant.plan_tier == "free":
+            if tenant.plan_tier == "free" and not tenant.is_system_admin:
                 raise PlanFeatureForbiddenError(
                     "Individuelles ICP-Scoring ist ab dem Pro-Plan verfügbar."
                 )
@@ -265,18 +315,114 @@ class TenantScoringService:
                     if shop is None:
                         continue
                     active_contacts = self._load_active_contacts(shop.id)
-                    res = evaluate_shop_for_tenant_weights(
+                    res, breakdown = evaluate_shop_and_breakdown_for_tenant(
                         shop=shop,
                         active_contacts=active_contacts,
                         icp_weights=serialized_cfg,
                         is_blacklisted=prof.is_blacklisted,
                     )
                     prof.icp_score = res.total_score
-                    prof.icp_breakdown = serialize_icp_breakdown(res)
+                    prof.icp_breakdown = breakdown
                     prof.updated_at = now
                     rescored_count += 1
 
             self._db.commit()
             return config, rescored_count
+        finally:
+            clear_session_rls_context(self._db)
+
+    def get_tenant_icp_weights(self, *, tenant_id: uuid.UUID) -> IcpProfileConfig:
+        bind_session_rls_context(self._db, tenant_id, enforce_role=True)
+        try:
+            tenant = self._db.get(Tenant, tenant_id)
+            if tenant is None:
+                raise LookupError(f"Tenant {tenant_id} nicht gefunden.")
+            return IcpProfileConfig.model_validate(tenant.icp_weights or {})
+        finally:
+            clear_session_rls_context(self._db)
+
+    def score_all_shops_for_tenant(
+        self,
+        *,
+        tenant_id: uuid.UUID,
+        limit: int = 2000,
+    ) -> int:
+        bind_session_rls_context(self._db, tenant_id, enforce_role=True)
+        try:
+            tenant = self._db.get(Tenant, tenant_id)
+            if tenant is None:
+                raise LookupError(f"Tenant {tenant_id} nicht gefunden.")
+
+            shops = list(
+                self._db.execute(
+                    select(GlobalShop)
+                    .order_by(GlobalShop.updated_at.desc())
+                    .limit(limit)
+                )
+                .scalars()
+                .all()
+            )
+            if not shops:
+                return 0
+
+            shop_ids = [s.id for s in shops]
+            contacts = (
+                self._db.execute(
+                    select(GlobalContact).where(
+                        GlobalContact.shop_id.in_(shop_ids),
+                        GlobalContact.is_opted_out.is_(False),
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            contacts_by_shop: dict[uuid.UUID, list[GlobalContact]] = {}
+            for c in contacts:
+                contacts_by_shop.setdefault(c.shop_id, []).append(c)
+
+            existing_profiles = (
+                self._db.execute(
+                    select(TenantShopProfile).where(
+                        TenantShopProfile.tenant_id == tenant_id,
+                        TenantShopProfile.shop_id.in_(shop_ids),
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            profile_by_shop = {p.shop_id: p for p in existing_profiles}
+            now = datetime.now(timezone.utc)
+            rescored = 0
+
+            for shop in shops:
+                prof = profile_by_shop.get(shop.id)
+                is_blacklisted = prof.is_blacklisted if prof is not None else False
+                res, breakdown = evaluate_shop_and_breakdown_for_tenant(
+                    shop=shop,
+                    active_contacts=contacts_by_shop.get(shop.id, []),
+                    icp_weights=tenant.icp_weights,
+                    is_blacklisted=is_blacklisted,
+                )
+                if prof is None:
+                    self._db.add(
+                        TenantShopProfile(
+                            tenant_id=tenant_id,
+                            shop_id=shop.id,
+                            icp_score=res.total_score,
+                            icp_breakdown=breakdown,
+                            is_unlocked=False,
+                            is_blacklisted=False,
+                            created_at=now,
+                            updated_at=now,
+                        )
+                    )
+                else:
+                    prof.icp_score = res.total_score
+                    prof.icp_breakdown = breakdown
+                    prof.updated_at = now
+                rescored += 1
+
+            self._db.commit()
+            return rescored
         finally:
             clear_session_rls_context(self._db)

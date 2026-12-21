@@ -17,6 +17,7 @@ from app.discovery.scheduler import DiscoveryService
 from app.extraction.service import EntityExtractionService
 from app.pipeline.service import LeadPipelineService
 from app.saas.agency_service import AgencyManagementService
+from app.saas.cache_service import OnDemandCacheService
 from app.saas.crawler_enrichment import GlobalShopCrawlerEnricher
 from app.saas.credit_service import CreditLedgerService
 from app.scoring.service import LeadScoringService
@@ -209,6 +210,53 @@ async def execute_job(job: JobMessage, ctx: JobExecutionContext) -> dict[str, An
             "total_score": str(result.total_score) if result.total_score is not None else None,
             "tier": result.tier,
             "is_qualified_lead": result.is_qualified_lead,
+        }
+
+    if job.job_type == "saas.discover_niche":
+        raw_tid = job.payload.get("tenant_id")
+        raw_uid = job.payload.get("user_id")
+        query_text = str(job.payload.get("query_text") or "").strip()
+        country_code = str(job.payload.get("country_code") or "DE")
+        language_code = str(job.payload.get("language_code") or "de")
+        provider_code = str(job.payload.get("provider_code") or "dataforseo").lower()
+        depth = int(job.payload.get("depth", 20))
+        auto_enrich = bool(job.payload.get("auto_enrich", True))
+        if not raw_tid or not query_text:
+            raise ValueError("Job-Payload für saas.discover_niche unvollständig.")
+
+        provider = (
+            ctx.provider_registry.get("mock")
+            if provider_code == "mock"
+            else None
+        )
+        try:
+            with ctx.session_factory() as db:
+                cache_svc = OnDemandCacheService(
+                    db=db,
+                    serp_provider=provider,
+                    http_client=ctx.http_client,
+                    job_queue=ctx.queue,
+                )
+                res = await cache_svc.discover_niche_shops(
+                    tenant_id=uuid.UUID(str(raw_tid)),
+                    user_id=uuid.UUID(str(raw_uid)) if raw_uid else None,
+                    query_text=query_text,
+                    country_code=country_code,
+                    language_code=language_code,
+                    depth=min(depth, 50),
+                    allow_live_discovery=True,
+                    enqueue_crawler_enrichment=auto_enrich,
+                )
+        except DiscoveryProviderError as exc:
+            if exc.retryable:
+                raise RetryableJobError(str(exc)) from exc
+            raise
+
+        return {
+            "query_text": res.query_text,
+            "cache_status": res.cache_status,
+            "shops_found": len(res.shops),
+            "enqueued_crawler_jobs": res.enqueued_crawler_jobs,
         }
 
     if job.job_type == "saas.refresh_shop_crawler":

@@ -217,17 +217,23 @@ def test_analytics_overview_aggregates_funnel_tiers_platforms_and_cpql() -> None
 def test_dashboard_serves_html_ui() -> None:
     app = create_app()
     with TestClient(app) as client:
+        root_resp = client.get("/", follow_redirects=False)
+        assert root_resp.status_code == 302
+        assert root_resp.headers["location"] == "/dashboard"
+
         resp = client.get("/dashboard")
         assert resp.status_code == 200
         assert resp.headers["content-type"].startswith("text/html")
         assert "Fulfillment Lead Intelligence" in resp.text
-        assert "/api/v1/analytics/overview" in resp.text
-        assert "/api/v1/scoring/leads/export" in resp.text
-        assert "/api/v1/pipeline/batch/enqueue-unanalyzed" in resp.text
+        assert "/api/v1/saas/overview" in resp.text
+        assert "/api/v1/saas/shops/export/csv" in resp.text
+        assert "/api/v1/saas/admin/pipeline/enqueue-unanalyzed" in resp.text
+        assert "/api/v1/saas/admin/tenants" in resp.text
         assert "leads-search-input" in resp.text
         assert "active-filter-chips" in resp.text
         assert 'id="tab-btn-profile"' not in resp.text
         assert 'id="btn-header-profile"' in resp.text
+        assert 'id="tab-btn-admin"' in resp.text
         assert "bulk-action-bar" in resp.text
         assert "btn-bulk-crm" in resp.text
         assert "btn-bulk-exclude" in resp.text
@@ -250,11 +256,11 @@ def test_dashboard_serves_html_ui() -> None:
         assert "auth-form-forgot" in resp.text
         assert "auth-form-reset" in resp.text
         assert "password-change-form" in resp.text
-        assert "/api/v1/auth/forgot-password" in resp.text
-        assert "/api/v1/auth/reset-password" in resp.text
-        assert "/api/v1/auth/change-password" in resp.text
-        assert "/api/v1/auth/change-email" in resp.text
-        assert "/api/v1/auth/delete-account" in resp.text
-        assert "/api/v1/auth/sessions" in resp.text
+        assert "/api/v1/saas/auth/forgot-password" in resp.text
+        assert "/api/v1/saas/auth/reset-password" in resp.text
+        assert "/api/v1/saas/auth/change-password" in resp.text
+        assert "/api/v1/saas/auth/change-email" in resp.text
+        assert "/api/v1/saas/auth/delete-account" in resp.text
+        assert "/api/v1/saas/auth/sessions" in resp.text
         assert "pwd-meter" in resp.text
         assert "pwd-toggle-btn" in resp.text

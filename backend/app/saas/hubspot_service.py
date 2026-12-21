@@ -20,7 +20,10 @@ from app.db.models.saas_models import (
 from app.db.rls import bind_session_rls_context, clear_session_rls_context
 from app.saas.credit_service import ShopUnlockBlockedError
 from app.saas.crypto import SecretVaultService
-from app.saas.scoring_service import PlanFeatureForbiddenError
+from app.saas.scoring_service import (
+    PlanFeatureForbiddenError,
+    evaluate_shop_and_breakdown_for_tenant,
+)
 
 
 @dataclass(frozen=True)
@@ -60,7 +63,7 @@ class TenantHubSpotService:
 
     @staticmethod
     def _ensure_agency_plan(tenant: Tenant) -> None:
-        if tenant.plan_tier != "agency":
+        if tenant.plan_tier != "agency" and not tenant.is_system_admin:
             raise PlanFeatureForbiddenError(
                 "Direkter HubSpot-CRM-Sync ist exklusiv im Agency-Plan verfügbar."
             )
@@ -79,6 +82,11 @@ class TenantHubSpotService:
             if tenant is None:
                 raise LookupError(f"Tenant {tenant_id} nicht gefunden.")
             if not tenant.hubspot_token_encrypted:
+                if tenant.is_system_admin and settings.hubspot_access_token:
+                    return HubSpotIntegrationStatus(
+                        is_connected=True,
+                        masked_token=mask_secret(settings.hubspot_access_token),
+                    )
                 return HubSpotIntegrationStatus(is_connected=False, masked_token=None)
             decrypted = self._vault.decrypt_secret(tenant.hubspot_token_encrypted)
             return HubSpotIntegrationStatus(
@@ -210,31 +218,18 @@ class TenantHubSpotService:
                 raise LookupError(f"Tenant {tenant_id} nicht gefunden.")
             self._ensure_agency_plan(tenant)
 
-            if not tenant.hubspot_token_encrypted:
+            if tenant.hubspot_token_encrypted:
+                raw_token = self._vault.decrypt_secret(tenant.hubspot_token_encrypted)
+            elif tenant.is_system_admin and settings.hubspot_access_token:
+                raw_token = settings.hubspot_access_token
+            else:
                 raise CrmConfigurationError(
                     "Kein HubSpot Access Token für diesen Mandanten hinterlegt."
                 )
-            raw_token = self._vault.decrypt_secret(tenant.hubspot_token_encrypted)
 
             shop = self._db.get(GlobalShop, shop_id)
             if shop is None:
                 raise LookupError(f"Shop {shop_id} nicht gefunden.")
-
-            profile = self._db.execute(
-                select(TenantShopProfile).where(
-                    TenantShopProfile.tenant_id == tenant_id,
-                    TenantShopProfile.shop_id == shop_id,
-                )
-            ).scalar_one_or_none()
-
-            if profile is None or not profile.is_unlocked:
-                raise ShopUnlockBlockedError(
-                    "Nur bereits freigeschaltete Shops können zu HubSpot synchronisiert werden."
-                )
-            if profile.is_blacklisted:
-                raise ShopUnlockBlockedError(
-                    "Geblacklistete Shops werden nicht zu HubSpot synchronisiert."
-                )
 
             active_contacts = list(
                 self._db.execute(
@@ -248,6 +243,59 @@ class TenantHubSpotService:
                 .scalars()
                 .all()
             )
+
+            profile = self._db.execute(
+                select(TenantShopProfile).where(
+                    TenantShopProfile.tenant_id == tenant_id,
+                    TenantShopProfile.shop_id == shop_id,
+                )
+            ).scalar_one_or_none()
+
+            if profile is not None and profile.is_blacklisted:
+                raise ShopUnlockBlockedError(
+                    "Geblacklistete Shops werden nicht zu HubSpot synchronisiert."
+                )
+
+            if (profile is None or not profile.is_unlocked) and not tenant.is_system_admin:
+                raise ShopUnlockBlockedError(
+                    "Nur bereits freigeschaltete Shops können zu HubSpot synchronisiert werden."
+                )
+
+            now_init = datetime.now(timezone.utc)
+            if profile is None:
+                score_res, breakdown = evaluate_shop_and_breakdown_for_tenant(
+                    shop=shop,
+                    active_contacts=active_contacts,
+                    icp_weights=tenant.icp_weights,
+                    is_blacklisted=False,
+                )
+                profile = TenantShopProfile(
+                    tenant_id=tenant_id,
+                    shop_id=shop_id,
+                    icp_score=score_res.total_score,
+                    icp_breakdown=breakdown,
+                    is_unlocked=True,
+                    unlocked_at=now_init,
+                    is_blacklisted=False,
+                    created_at=now_init,
+                    updated_at=now_init,
+                )
+                self._db.add(profile)
+                self._db.commit()
+                self._db.refresh(profile)
+            elif profile.icp_score is None:
+                score_res, breakdown = evaluate_shop_and_breakdown_for_tenant(
+                    shop=shop,
+                    active_contacts=active_contacts,
+                    icp_weights=tenant.icp_weights,
+                    is_blacklisted=profile.is_blacklisted,
+                )
+                profile.icp_score = score_res.total_score
+                profile.icp_breakdown = breakdown
+                profile.updated_at = now_init
+                self._db.commit()
+                self._db.refresh(profile)
+
             payload = self._build_crm_payload(shop, profile, active_contacts)
             domain_str = shop.domain
         finally:
@@ -299,3 +347,98 @@ class TenantHubSpotService:
             action=action,
             error=err_msg,
         )
+
+    async def sync_batch(
+        self,
+        *,
+        tenant_id: uuid.UUID,
+        shop_ids: list[uuid.UUID] | None = None,
+        limit: int = 50,
+        qualified_only: bool = True,
+    ) -> dict[str, int]:
+        bind_session_rls_context(self._db, tenant_id, enforce_role=True)
+        try:
+            tenant = self._db.get(Tenant, tenant_id)
+            if tenant is None:
+                raise LookupError(f"Tenant {tenant_id} nicht gefunden.")
+            self._ensure_agency_plan(tenant)
+
+            if shop_ids:
+                target_ids = list(dict.fromkeys(shop_ids))[:limit]
+            elif tenant.is_system_admin:
+                rows = (
+                    self._db.execute(
+                        select(GlobalShop.id, TenantShopProfile)
+                        .outerjoin(
+                            TenantShopProfile,
+                            (TenantShopProfile.shop_id == GlobalShop.id)
+                            & (TenantShopProfile.tenant_id == tenant_id),
+                        )
+                        .order_by(
+                            TenantShopProfile.icp_score.desc().nullslast(),
+                            GlobalShop.updated_at.desc(),
+                        )
+                        .limit(limit * 2)
+                    )
+                    .all()
+                )
+                target_ids = []
+                for sid, prof in rows:
+                    if prof is not None and prof.is_blacklisted:
+                        continue
+                    if qualified_only and prof is not None and prof.icp_breakdown:
+                        if not prof.icp_breakdown.get("is_qualified_lead"):
+                            continue
+                    target_ids.append(sid)
+                    if len(target_ids) >= limit:
+                        break
+            else:
+                profs = (
+                    self._db.execute(
+                        select(TenantShopProfile)
+                        .where(
+                            TenantShopProfile.tenant_id == tenant_id,
+                            TenantShopProfile.is_unlocked.is_(True),
+                            TenantShopProfile.is_blacklisted.is_(False),
+                        )
+                        .order_by(TenantShopProfile.icp_score.desc().nullslast())
+                        .limit(limit * 2)
+                    )
+                    .scalars()
+                    .all()
+                )
+                target_ids = []
+                for prof in profs:
+                    if qualified_only and prof.icp_breakdown:
+                        if not prof.icp_breakdown.get("is_qualified_lead"):
+                            continue
+                    target_ids.append(prof.shop_id)
+                    if len(target_ids) >= limit:
+                        break
+        finally:
+            clear_session_rls_context(self._db)
+
+        created = 0
+        updated = 0
+        failed = 0
+        skipped = 0
+
+        for sid in target_ids:
+            try:
+                res = await self.sync_unlocked_shop(tenant_id=tenant_id, shop_id=sid)
+                if res.sync_status == "synced":
+                    if res.action == "created":
+                        created += 1
+                    else:
+                        updated += 1
+                else:
+                    failed += 1
+            except ShopUnlockBlockedError:
+                skipped += 1
+
+        return {
+            "created": created,
+            "updated": updated,
+            "failed": failed,
+            "skipped": skipped,
+        }

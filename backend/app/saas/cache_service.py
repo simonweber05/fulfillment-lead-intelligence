@@ -337,6 +337,8 @@ class OnDemandCacheService:
 
     @staticmethod
     def _effective_live_search_limit(tenant: Tenant) -> int:
+        if tenant.is_system_admin:
+            return max(tenant.daily_live_search_limit, 100000)
         if tenant.plan_tier == "free":
             return min(tenant.daily_live_search_limit, FREE_PLAN_DAILY_LIVE_SEARCH_LIMIT)
         return tenant.daily_live_search_limit

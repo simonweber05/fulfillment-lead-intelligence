@@ -434,7 +434,9 @@ class RedisJobQueue:
         return reclaimed
 
     async def queue_metrics(self) -> dict[str, int]:
-        pending_discovery = await self.count_queued_by_types({"discovery.run_query"})
+        pending_discovery = await self.count_queued_by_types(
+            {"discovery.run_query", "saas.discover_niche"}
+        )
         return {
             "pending": int(await self._redis.llen(self.pending_key)),
             "pending_discovery": pending_discovery,

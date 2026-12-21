@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     app_env: str = "local"
     log_level: str = "INFO"
+    legacy_api_admin_only: bool = False
 
     database_url: str
     db_pool_size: int = 5
